@@ -92,7 +92,7 @@ func test_plans_valid_including_trapped_and_round_15(t: RefCounted) -> void:
 	var bud: Array[TurnCommand] = AIPlayer.choose_plan("hard", r15, SimTypes.PlayerId.P1, bal, profiles, 50, 99)
 	var elapsed: int = Time.get_ticks_msec() - t0
 	t.assert_true(bool(Simulation.validate_turn_plan(r15, SimTypes.PlayerId.P1, bud, bal)["ok"]), "round 15 budget plan valid")
-	t.assert_lt(elapsed, 400, "50ms budget fallback finishes promptly (%d ms)" % elapsed)
+	t.assert_true(elapsed < 400, "50ms budget fallback finishes promptly (%d ms)" % elapsed)
 
 
 func test_hard_plan_latency_and_strength(t: RefCounted) -> void:
@@ -116,8 +116,8 @@ func test_hard_plan_latency_and_strength(t: RefCounted) -> void:
 	var med: int = times[times.size() / 2]
 	var p95: int = times[mini(times.size() - 1, int(floor(float(times.size()) * 0.95)))]
 	print("BENCHMARK AIHard.choose_plan (n=%d): median=%d ms p95=%d ms max=%d ms" % [times.size(), med, p95, times[times.size() - 1]])
-	t.assert_lt(med, 800, "AIHard median under 800ms (%d ms)" % med)
-	t.assert_lt(p95, 1800, "AIHard p95 under 1800ms (%d ms)" % p95)
+	t.assert_true(med < 800, "AIHard median under 800ms (%d ms)" % med)
+	t.assert_true(p95 < 1800, "AIHard p95 under 1800ms (%d ms)" % p95)
 
 	# Strength check: Easy vs Random (12 games, alternating sides)
 	var easy_wins: int = 0
