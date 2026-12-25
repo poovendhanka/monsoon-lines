@@ -1,0 +1,74 @@
+{
+  "id": "04_bund_break",
+  "order": 4,
+  "title": "Relieve the Cracked Bund",
+  "rule_tag": "Rule 4 · Bund Break",
+  "subtitle": "Your raised bund (row 4, col 3) is cracked (1/2) under 3 water. Dig a spillway before it collapses!",
+  "hint_text": "Raised bunds (height > base) next to 3+ water for 2 straight rounds break by -2 height. Tap row 3, col 4 and DIG (-1) to drain the pool below 3 and reset the crack!",
+  "highlight_tiles": [
+    { "r": 3, "c": 4 }
+  ],
+  "width": 8,
+  "height": 10,
+  "actions_per_round_override": 1,
+  "max_rounds": 1,
+  "fixed_parity": 0,
+  "rain_mode": "authored",
+  "rain_allow_fields": false,
+  "heights": [
+    [4, 4, 4, 4, 4, 4, 4, 4],
+    [4, 3, 3, 3, 3, 3, 4, 4],
+    [4, 3, 3, 3, 3, 3, 3, 4],
+    [4, 3, 3, 0, 2, 0, 3, 4],
+    [4, 3, 3, 0, 3, 3, 3, 4],
+    [4, 3, 3, 0, 3, 3, 3, 4],
+    [4, 3, 3, 3, 3, 3, 3, 4],
+    [4, 3, 3, 3, 3, 3, 3, 4],
+    [4, 4, 3, 3, 3, 3, 4, 4],
+    [4, 4, 4, 4, 4, 4, 4, 4]
+  ],
+  "tiles": [
+    "########",
+    "########",
+    "########",
+    "###..O##",
+    "###.####",
+    "###1####",
+    "########",
+    "########",
+    "########",
+    "########"
+  ],
+  "initial_water": [
+    { "r": 3, "c": 3, "amount": 3 },
+    { "r": 5, "c": 3, "amount": 1 }
+  ],
+  "initial_crops": [
+    { "r": 5, "c": 3, "stage": 2 }
+  ],
+  "initial_tile_heights": [
+    { "r": 4, "c": 3, "height": 2 }
+  ],
+  "initial_bund_pressure": [
+    { "r": 4, "c": 3, "pressure": 1 }
+  ],
+  "authored_rain": [
+    []
+  ],
+  "win_condition": {
+    "type": "custom_all",
+    "conditions": [
+      { "type": "bund_saved", "r": 4, "c": 3, "min_height": 2 }
+    ]
+  },
+  "golden_solution": [
+    [
+      { "r": 3, "c": 4, "kind": "DIG" }
+    ]
+  ],
+  "wrong_solution": [
+    [
+      { "r": 4, "c": 3, "kind": "RAISE" }
+    ]
+  ]
+}

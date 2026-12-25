@@ -1,0 +1,68 @@
+{
+  "id": "01_dig_and_flow",
+  "order": 1,
+  "title": "Cut the Channel",
+  "rule_tag": "Rule 1 · Flow (diff ≥ 2)",
+  "subtitle": "Dig the ridge between the highland pool and your paddy so water steps down.",
+  "hint_text": "Water only flows to a neighbor when surface height differs by 2 or more. Tap the ridge at row 5, col 3 and pick DIG (-1) to drop it from 3 to 2.",
+  "highlight_tiles": [
+    { "r": 5, "c": 3 }
+  ],
+  "width": 8,
+  "height": 10,
+  "actions_per_round_override": 1,
+  "max_rounds": 1,
+  "fixed_parity": 0,
+  "rain_mode": "authored",
+  "rain_allow_fields": false,
+  "heights": [
+    [4, 4, 4, 4, 4, 4, 4, 4],
+    [4, 4, 3, 3, 3, 4, 4, 4],
+    [4, 3, 3, 4, 3, 3, 4, 4],
+    [4, 3, 3, 4, 3, 3, 3, 4],
+    [4, 3, 3, 2, 3, 2, 1, 4],
+    [4, 3, 3, 3, 3, 2, 0, 4],
+    [4, 3, 3, 0, 3, 2, 1, 4],
+    [4, 3, 3, 3, 3, 3, 3, 4],
+    [4, 4, 3, 3, 3, 3, 4, 4],
+    [4, 4, 4, 4, 4, 4, 4, 4]
+  ],
+  "tiles": [
+    "########",
+    "########",
+    "########",
+    "########",
+    "###.###.",
+    "###.##O#",
+    "###1##.#",
+    "########",
+    "########",
+    "########"
+  ],
+  "initial_water": [],
+  "initial_crops": [
+    { "r": 6, "c": 3, "stage": 0 }
+  ],
+  "authored_rain": [
+    [
+      { "r": 4, "c": 3, "amount": 3 }
+    ]
+  ],
+  "win_condition": {
+    "type": "custom_all",
+    "conditions": [
+      { "type": "field_watered_count", "player": 1, "min": 1 },
+      { "type": "field_grown", "player": 1, "min": 1 }
+    ]
+  },
+  "golden_solution": [
+    [
+      { "r": 5, "c": 3, "kind": "DIG" }
+    ]
+  ],
+  "wrong_solution": [
+    [
+      { "r": 5, "c": 3, "kind": "RAISE" }
+    ]
+  ]
+}

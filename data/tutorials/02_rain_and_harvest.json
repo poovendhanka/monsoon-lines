@@ -1,0 +1,70 @@
+{
+  "id": "02_rain_and_harvest",
+  "order": 2,
+  "title": "Save the Harvest",
+  "rule_tag": "Rule 2 · Floods (3+)",
+  "subtitle": "Your ripe paddy already holds 2 water. Divert the incoming rain so it harvests instead of drowning.",
+  "hint_text": "Fields grow on 1–2 water (consuming 1) and flood at 3+. Tap the side embankment at row 4, col 4 and DIG (-1) to spill the storm to the drain!",
+  "highlight_tiles": [
+    { "r": 4, "c": 4 }
+  ],
+  "width": 8,
+  "height": 10,
+  "actions_per_round_override": 1,
+  "max_rounds": 1,
+  "fixed_parity": 0,
+  "rain_mode": "authored",
+  "rain_allow_fields": false,
+  "heights": [
+    [4, 4, 4, 4, 4, 4, 4, 4],
+    [4, 4, 3, 3, 3, 3, 4, 4],
+    [4, 3, 3, 3, 3, 3, 3, 4],
+    [4, 3, 3, 3, 3, 3, 3, 4],
+    [4, 3, 3, 2, 3, 0, 3, 4],
+    [4, 3, 3, 0, 3, 3, 3, 4],
+    [4, 3, 3, 3, 3, 3, 3, 4],
+    [4, 3, 3, 3, 3, 3, 3, 4],
+    [4, 4, 3, 3, 3, 3, 4, 4],
+    [4, 4, 4, 4, 4, 4, 4, 4]
+  ],
+  "tiles": [
+    "########",
+    "########",
+    "########",
+    "########",
+    "###..O##",
+    "###1####",
+    "########",
+    "########",
+    "########",
+    "########"
+  ],
+  "initial_water": [
+    { "r": 5, "c": 3, "amount": 2 }
+  ],
+  "initial_crops": [
+    { "r": 5, "c": 3, "stage": 2 }
+  ],
+  "authored_rain": [
+    [
+      { "r": 4, "c": 3, "amount": 2 }
+    ]
+  ],
+  "win_condition": {
+    "type": "custom_all",
+    "conditions": [
+      { "type": "harvest_count", "player": 1, "min": 1 },
+      { "type": "crop_survives_round", "r": 5, "c": 3, "player": 1 }
+    ]
+  },
+  "golden_solution": [
+    [
+      { "r": 4, "c": 4, "kind": "DIG" }
+    ]
+  ],
+  "wrong_solution": [
+    [
+      { "r": 4, "c": 4, "kind": "RAISE" }
+    ]
+  ]
+}

@@ -1,0 +1,80 @@
+{
+  "id": "03_erosion_channels",
+  "order": 3,
+  "title": "Carve with the Storm",
+  "rule_tag": "Rule 3 · Erosion (3+)",
+  "subtitle": "Open the central sluice so 3 water carves it permanently from height 2 to 1, feeding Round 2's harvest.",
+  "hint_text": "Soil that passes 3+ water in one round permanently erodes -1. Round 1: DIG (3,3) so all 3 pools carve the sluice down to height 1. Round 2: RAISE (5,4) to close the side drain so your paddy harvests!",
+  "highlight_tiles": [
+    { "r": 3, "c": 3 },
+    { "r": 5, "c": 4 }
+  ],
+  "width": 8,
+  "height": 10,
+  "actions_per_round_override": 1,
+  "max_rounds": 2,
+  "fixed_parity": 0,
+  "rain_mode": "authored",
+  "rain_allow_fields": false,
+  "heights": [
+    [4, 4, 4, 4, 4, 4, 4, 4],
+    [4, 3, 3, 3, 3, 3, 4, 4],
+    [4, 3, 3, 2, 3, 3, 4, 4],
+    [4, 3, 2, 3, 2, 3, 4, 4],
+    [4, 3, 3, 0, 3, 3, 3, 4],
+    [4, 3, 3, 0, 0, 0, 3, 4],
+    [4, 3, 3, 3, 3, 3, 3, 4],
+    [4, 3, 3, 3, 3, 3, 3, 4],
+    [4, 4, 3, 3, 3, 3, 4, 4],
+    [4, 4, 4, 4, 4, 4, 4, 4]
+  ],
+  "tiles": [
+    "########",
+    "########",
+    "###.####",
+    "##...###",
+    "###.####",
+    "###1.O##",
+    "########",
+    "########",
+    "########",
+    "########"
+  ],
+  "initial_water": [],
+  "initial_crops": [
+    { "r": 5, "c": 3, "stage": 1 }
+  ],
+  "authored_rain": [
+    [
+      { "r": 2, "c": 3, "amount": 2 },
+      { "r": 3, "c": 2, "amount": 2 },
+      { "r": 3, "c": 4, "amount": 2 }
+    ],
+    [
+      { "r": 2, "c": 3, "amount": 1 }
+    ]
+  ],
+  "win_condition": {
+    "type": "custom_all",
+    "conditions": [
+      { "type": "erosion_occurred", "r": 3, "c": 3, "min": 1 },
+      { "type": "harvest_count", "player": 1, "min": 1 }
+    ]
+  },
+  "golden_solution": [
+    [
+      { "r": 3, "c": 3, "kind": "DIG" }
+    ],
+    [
+      { "r": 5, "c": 4, "kind": "RAISE" }
+    ]
+  ],
+  "wrong_solution": [
+    [
+      { "r": 3, "c": 3, "kind": "RAISE" }
+    ],
+    [
+      { "r": 5, "c": 4, "kind": "DIG" }
+    ]
+  ]
+}
