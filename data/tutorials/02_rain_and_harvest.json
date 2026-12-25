@@ -4,7 +4,7 @@
   "title": "Save the Harvest",
   "rule_tag": "Rule 2 · Floods (3+)",
   "subtitle": "Your ripe paddy already holds 2 water. Divert the incoming rain so it harvests instead of drowning.",
-  "hint_text": "Fields grow on 1–2 water (consuming 1) and flood at 3+. Tap the side embankment at row 4, col 4 and DIG (-1) to spill the storm to the drain!",
+  "hint_text": "Fields grow on 1–2 water (consuming 1) and flood at 3+. Tap the side embankment at E4 and DIG (-1) to spill the storm to the drain!",
   "highlight_tiles": [
     { "r": 4, "c": 4 }
   ],

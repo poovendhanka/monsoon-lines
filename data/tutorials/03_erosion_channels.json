@@ -4,7 +4,7 @@
   "title": "Carve with the Storm",
   "rule_tag": "Rule 3 · Erosion (3+)",
   "subtitle": "Open the central sluice so 3 water carves it permanently from height 2 to 1, feeding Round 2's harvest.",
-  "hint_text": "Soil that passes 3+ water in one round permanently erodes -1. Round 1: DIG (3,3) so all 3 pools carve the sluice down to height 1. Round 2: RAISE (5,4) to close the side drain so your paddy harvests!",
+  "hint_text": "Soil that passes 3+ water in one round permanently erodes -1. Round 1: DIG D3 so all 3 pools carve the sluice down to height 1. Round 2: RAISE E5 to close the side drain so your paddy harvests!",
   "highlight_tiles": [
     { "r": 3, "c": 3 },
     { "r": 5, "c": 4 }

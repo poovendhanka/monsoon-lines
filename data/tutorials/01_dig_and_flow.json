@@ -4,7 +4,7 @@
   "title": "Cut the Channel",
   "rule_tag": "Rule 1 · Flow (diff ≥ 2)",
   "subtitle": "Dig the ridge between the highland pool and your paddy so water steps down.",
-  "hint_text": "Water only flows to a neighbor when surface height differs by 2 or more. Tap the ridge at row 5, col 3 and pick DIG (-1) to drop it from 3 to 2.",
+  "hint_text": "Water only flows to a neighbor when surface height differs by 2 or more. Tap the ridge at D5 and pick DIG (-1) to drop it from 3 to 2.",
   "highlight_tiles": [
     { "r": 5, "c": 3 }
   ],

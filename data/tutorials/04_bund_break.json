@@ -3,8 +3,8 @@
   "order": 4,
   "title": "Relieve the Cracked Bund",
   "rule_tag": "Rule 4 · Bund Break",
-  "subtitle": "Your raised bund (row 4, col 3) is cracked (1/2) under 3 water. Dig a spillway before it collapses!",
-  "hint_text": "Raised bunds (height > base) next to 3+ water for 2 straight rounds break by -2 height. Tap row 3, col 4 and DIG (-1) to drain the pool below 3 and reset the crack!",
+  "subtitle": "Your raised bund at D4 is cracked (1/2) under 3 water. Dig a spillway before it collapses!",
+  "hint_text": "Raised bunds (height > base) next to 3+ water for 2 straight rounds break by -2 height. Tap E3 and DIG (-1) to drain the pool below 3 and reset the crack!",
   "highlight_tiles": [
     { "r": 3, "c": 4 }
   ],
