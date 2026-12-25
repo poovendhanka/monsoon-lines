@@ -1,10 +1,10 @@
 {
   "id": "03_erosion_channels",
   "order": 4,
-  "title": "Carve with the Storm",
-  "rule_tag": "Rushing Rivers",
-  "subtitle": "Send a rush of water through the sluice so the river digs deeper all by itself!",
-  "hint_text": "Open the gate first — the rush carves a permanent channel! Next round, step down and block the drain.",
+  "title": "Erosion",
+  "rule_tag": "Rivers",
+  "subtitle": "Heavy flow cuts a tile deeper on its own.",
+  "hint_text": "Open the gate first, then seal the drain next round.",
   "highlight_tiles": [
     { "r": 3, "c": 3 },
     { "r": 5, "c": 4 }

@@ -103,19 +103,19 @@ func _execute_batch(batch: Array) -> float:
 		match ev.kind:
 			SimTypes.EventKind.FARMER_MOVE:
 				has_move = true
-				label = "Walking..."
+				label = "Moving"
 				_working_state.set_farmer_pos(ev.player, ev.to_idx)
 				var f: FarmerAvatar3D = diorama.get_farmer(ev.player)
 				var dest: Vector3 = DioramaMetrics.tile_center_pos(ev.to_idx, _working_state)
 				f.walk_to(dest, 0.22 / speed_mult)
 			SimTypes.EventKind.FARMER_BLOCKED:
 				has_move = true
-				label = "Path blocked!"
+				label = "Blocked"
 				diorama.get_farmer(ev.player).set_anim(FarmerAvatar3D.AnimState.DISAPPOINTED, 0.45)
 				diorama.terrain.trigger_wobble(ev.to_idx)
 			SimTypes.EventKind.ACTION_DIG:
 				has_dig = true
-				label = "Digging channel"
+				label = "Digging"
 				_working_state.tile_height[ev.to_idx] = ev.after_val
 				diorama.terrain.set_tile_height_anim(ev.to_idx, ev.after_val)
 				if ev.player != SimTypes.PlayerId.NONE:
@@ -124,7 +124,7 @@ func _execute_batch(batch: Array) -> float:
 					f.set_anim(FarmerAvatar3D.AnimState.DIG, 0.34)
 			SimTypes.EventKind.ACTION_RAISE:
 				has_dig = true
-				label = "Raising bank"
+				label = "Raising"
 				_working_state.tile_height[ev.to_idx] = ev.after_val
 				diorama.terrain.set_tile_height_anim(ev.to_idx, ev.after_val)
 				if ev.player != SimTypes.PlayerId.NONE:
@@ -133,21 +133,21 @@ func _execute_batch(batch: Array) -> float:
 					f.set_anim(FarmerAvatar3D.AnimState.CARRY_SOIL, 0.34)
 			SimTypes.EventKind.ACTION_CANCEL:
 				has_dig = true
-				label = "Even tug!"
+				label = "Cancelled"
 				diorama.terrain.trigger_wobble(ev.to_idx)
 			SimTypes.EventKind.ACTION_BLOCKED:
 				has_dig = true
-				label = "Out of reach!"
+				label = "Out of reach"
 				if ev.player != SimTypes.PlayerId.NONE:
 					diorama.get_farmer(ev.player).set_anim(FarmerAvatar3D.AnimState.DISAPPOINTED, 0.40)
 			SimTypes.EventKind.RAIN_DROP:
 				has_rain = true
-				label = "Monsoon falls!"
+				label = "Rain falling"
 				_working_state.water[ev.to_idx] = ev.after_val
 				diorama.water_layer.spawn_splash_ring(DioramaMetrics.tile_center_pos(ev.to_idx, _working_state))
 			SimTypes.EventKind.WATER_MOVE:
 				has_flow = true
-				label = "Water flowing..."
+				label = "Water flowing"
 				_working_state.water[ev.from_idx] = maxi(0, _working_state.water[ev.from_idx] - ev.amount)
 				_working_state.water[ev.to_idx] = _working_state.water[ev.to_idx] + ev.amount
 				if batch.size() <= 16:
@@ -157,23 +157,23 @@ func _execute_batch(batch: Array) -> float:
 					)
 			SimTypes.EventKind.WATER_DRAIN:
 				has_flow = true
-				label = "Draining out"
+				label = "Draining"
 				_working_state.water[ev.from_idx] = maxi(0, _working_state.water[ev.from_idx] - ev.amount)
 				diorama.water_layer.spawn_splash_ring(DioramaMetrics.tile_center_pos(ev.from_idx, _working_state), Color("#9CE3FA"))
 			SimTypes.EventKind.EROSION:
 				has_dig = true
-				label = "River carves deeper!"
+				label = "Channel eroded"
 				_working_state.tile_height[ev.to_idx] = ev.after_val
 				diorama.terrain.set_tile_height_anim(ev.to_idx, ev.after_val)
 				diorama.terrain.trigger_wobble(ev.to_idx)
 			SimTypes.EventKind.BUND_STRESS:
 				has_drama = true
-				label = "Wall cracking!"
+				label = "Wall stressed"
 				_working_state.bund_pressure[ev.to_idx] = ev.after_val
 				diorama.terrain.trigger_wobble(ev.to_idx)
 			SimTypes.EventKind.BUND_BREAK:
 				has_drama = true
-				label = "Wall bursts!"
+				label = "Wall collapsed"
 				_working_state.tile_height[ev.to_idx] = ev.after_val
 				_working_state.bund_pressure[ev.to_idx] = 0
 				diorama.terrain.set_tile_height_anim(ev.to_idx, ev.after_val)
@@ -181,12 +181,12 @@ func _execute_batch(batch: Array) -> float:
 				diorama.diorama_camera.focus_event_tile(DioramaMetrics.tile_center_pos(ev.to_idx, _working_state), 0.72)
 				diorama.water_layer.spawn_splash_ring(DioramaMetrics.tile_center_pos(ev.to_idx, _working_state), Color("#FFD154"))
 			SimTypes.EventKind.FIELD_GROW:
-				label = "Crops sprout!"
+				label = "Crop grew"
 				_working_state.crop_stage[ev.to_idx] = ev.after_val
 				_working_state.water[ev.to_idx] = maxi(0, _working_state.water[ev.to_idx] - 1)
 			SimTypes.EventKind.FIELD_HARVEST:
 				has_drama = true
-				label = "Golden harvest!"
+				label = "Harvest"
 				_working_state.crop_stage[ev.to_idx] = 0
 				_working_state.water[ev.to_idx] = maxi(0, _working_state.water[ev.to_idx] - 1)
 				if ev.player == SimTypes.PlayerId.P1 or ev.player == SimTypes.PlayerId.P2:
@@ -195,11 +195,11 @@ func _execute_batch(batch: Array) -> float:
 					harvest_popped.emit(ev.player, _working_state.harvests[ev.player - 1])
 				diorama.crops.spawn_harvest_burst(DioramaMetrics.tile_center_pos(ev.to_idx, _working_state))
 			SimTypes.EventKind.FIELD_DRY:
-				label = "Crops thirst..."
+				label = "Field dry"
 				_working_state.crop_stage[ev.to_idx] = ev.after_val
 			SimTypes.EventKind.FIELD_FLOOD:
 				has_drama = true
-				label = "Field flooded!"
+				label = "Field flooded"
 				_working_state.crop_stage[ev.to_idx] = 0
 				if ev.player == SimTypes.PlayerId.P1 or ev.player == SimTypes.PlayerId.P2:
 					diorama.get_farmer(ev.player).set_anim(FarmerAvatar3D.AnimState.DISAPPOINTED, 0.60)
@@ -209,7 +209,7 @@ func _execute_batch(batch: Array) -> float:
 		diorama.set_storm_intensity(0.95)
 		if audio_manager != null and audio_manager.has_method("set_rain_intensity"):
 			audio_manager.call("set_rain_intensity", 0.85)
-	elif label == "Golden harvest!" or label == "Crops sprout!":
+	elif label == "Harvest" or label == "Crop grew":
 		diorama.set_storm_intensity(0.0)
 		if audio_manager != null and audio_manager.has_method("set_rain_intensity"):
 			audio_manager.call("set_rain_intensity", 0.12)

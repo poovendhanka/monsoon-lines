@@ -296,16 +296,16 @@ func _play_match(
 
 	while not state.finished and rounds_played < balance.max_rounds + 2:
 		var t0: int = Time.get_ticks_usec()
-		var a1: Array[PlayerAction] = _choose_for_agent(p1_agent, state, SimTypes.PlayerId.P1, balance, profiles, budget_override, rng_p1)
+		var p1_plan: Array[TurnCommand] = _choose_plan_for_agent(p1_agent, state, SimTypes.PlayerId.P1, balance, profiles, budget_override, rng_p1)
 		var t1: int = Time.get_ticks_usec()
 		p1_times.append(float(t1 - t0) / 1000.0)
 
 		var t2: int = Time.get_ticks_usec()
-		var a2: Array[PlayerAction] = _choose_for_agent(p2_agent, state, SimTypes.PlayerId.P2, balance, profiles, budget_override, rng_p2)
+		var p2_plan: Array[TurnCommand] = _choose_plan_for_agent(p2_agent, state, SimTypes.PlayerId.P2, balance, profiles, budget_override, rng_p2)
 		var t3: int = Time.get_ticks_usec()
 		p2_times.append(float(t3 - t2) / 1000.0)
 
-		var res: RoundResult = Simulation.resolve_round(state, a1, a2, balance, true)
+		var res: RoundResult = Simulation.resolve_round_plans(state, p1_plan, p2_plan, balance, true)
 		for ev: SimEvent in res.events:
 			if ev.kind == SimTypes.EventKind.EROSION:
 				erosions += 1
@@ -331,7 +331,7 @@ func _play_match(
 	}
 
 
-func _choose_for_agent(
+func _choose_plan_for_agent(
 	agent: String,
 	state: GameState,
 	player: int,
@@ -339,32 +339,41 @@ func _choose_for_agent(
 	profiles: Dictionary,
 	budget_override: int,
 	rng: RandomNumberGenerator
-) -> Array[PlayerAction]:
+) -> Array[TurnCommand]:
 	if agent == "random":
-		return _random_actions(state, balance, rng)
+		return _random_plan(state, player, balance, rng)
 	var sub_seed: int = rng.randi() & 0x7FFFFFFF
-	return AIPlayer.choose_actions(agent, state, player, balance, profiles, budget_override, sub_seed)
+	return AIPlayer.choose_plan(agent, state, player, balance, profiles, budget_override, sub_seed)
 
 
-func _random_actions(state: GameState, balance: BalanceConfig, rng: RandomNumberGenerator) -> Array[PlayerAction]:
-	var soils: Array[int] = []
-	for i: int in range(state.get_size()):
-		if state.tile_type[i] == SimTypes.TileType.SOIL:
-			soils.append(i)
-	var needed: int = state.get_actions_per_round(balance)
-	var max_per_tile: int = maxi(1, balance.max_actions_per_tile)
-	var out: Array[PlayerAction] = []
-	var used: Dictionary = {}
-	var safety: int = 0
-	while out.size() < needed and not soils.is_empty() and safety < 200:
-		safety += 1
-		var tile_idx: int = soils[rng.randi_range(0, soils.size() - 1)]
-		if int(used.get(tile_idx, 0)) >= max_per_tile:
-			continue
-		used[tile_idx] = int(used.get(tile_idx, 0)) + 1
-		var kind: int = SimTypes.ActionKind.DIG if rng.randi_range(0, 1) == 0 else SimTypes.ActionKind.RAISE
-		out.append(PlayerAction.new(tile_idx, kind))
-	return CandidateGenerator.ensure_valid_actions(state, out, needed, max_per_tile)
+func _random_plan(state: GameState, player: int, balance: BalanceConfig, rng: RandomNumberGenerator) -> Array[TurnCommand]:
+	var out: Array[TurnCommand] = []
+	var start_pos: int = state.get_farmer_pos(player)
+	var cur_pos: int = start_pos
+	var steps_left: int = state.get_max_steps(balance)
+	var acts_left: int = state.get_actions_per_round(balance)
+	var reach: Dictionary = Pathfinder.compute_reachable(state, cur_pos, steps_left, balance)
+	var dists: PackedInt32Array = reach.get("dist", PackedInt32Array())
+	var keys: Array[int] = []
+	for ti: int in range(dists.size()):
+		if dists[ti] >= 0 and ti != start_pos:
+			keys.append(ti)
+	if not keys.is_empty() and rng.randf() < 0.75:
+		var pick: int = keys[rng.randi_range(0, keys.size() - 1)]
+		var path: PackedInt32Array = Pathfinder.reconstruct_path(reach, start_pos, pick)
+		for p_idx: int in path:
+			out.append(TurnCommand.move(p_idx))
+			cur_pos = p_idx
+			steps_left -= 1
+	var adj: PackedInt32Array = Pathfinder.get_adjacent_soil_targets(state, cur_pos)
+	var ai: int = 0
+	while acts_left > 0 and not adj.is_empty() and ai < 3:
+		ai += 1
+		var t_idx: int = adj[rng.randi_range(0, adj.size() - 1)]
+		var cmd: TurnCommand = TurnCommand.dig(t_idx) if rng.randi_range(0, 1) == 0 else TurnCommand.raise(t_idx)
+		out.append(cmd)
+		acts_left -= 1
+	return out
 
 
 func _mean(arr: Array[float]) -> float:

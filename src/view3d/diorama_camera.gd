@@ -15,12 +15,12 @@ enum GestureState {
 }
 
 const HOME_YAW_DEG: float = 12.0
-const HOME_PITCH_DEG: float = 48.0
-const HOME_DIST: float = 21.5
+const HOME_PITCH_DEG: float = 50.0
+const HOME_DIST: float = 26.8
 const MIN_PITCH_DEG: float = 34.0
 const MAX_PITCH_DEG: float = 68.0
 const MIN_DIST: float = 8.0
-const MAX_DIST: float = 29.0
+const MAX_DIST: float = 34.0
 const DRAG_THRESHOLD_PX: float = 14.0
 const PINCH_COOLDOWN_SEC: float = 0.18
 

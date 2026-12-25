@@ -1,10 +1,10 @@
 {
   "id": "04_bund_break",
   "order": 5,
-  "title": "Save the Cracked Dam",
-  "rule_tag": "Cracked Walls",
-  "subtitle": "Your raised wall is cracking under a deep pond! Carve a spillway before it bursts.",
-  "hint_text": "Cracked walls collapse after a second flooded turn. Dig the side lip beside you to drain the pond!",
+  "title": "Bund Break",
+  "rule_tag": "Stress",
+  "subtitle": "A stressed embankment breaks after two flooded turns.",
+  "hint_text": "Dig the side lip beside you to relieve the deep pond.",
   "highlight_tiles": [
     { "r": 3, "c": 4 }
   ],

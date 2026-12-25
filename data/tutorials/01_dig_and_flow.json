@@ -1,10 +1,10 @@
 {
   "id": "01_dig_and_flow",
   "order": 2,
-  "title": "Cut the Channel",
-  "rule_tag": "Carve & Flow",
-  "subtitle": "Carve a step between the highland pool and your paddy so rain rolls down!",
-  "hint_text": "Tap the glowing ridge beside you and pick Shovel to let the water spill downhill!",
+  "title": "Dig & Flow",
+  "rule_tag": "Channels",
+  "subtitle": "Lower the ridge between the pool and your field.",
+  "hint_text": "Tap the ridge beside you, then choose Dig.",
   "highlight_tiles": [
     { "r": 5, "c": 3 }
   ],

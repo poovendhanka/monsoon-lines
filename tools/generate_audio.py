@@ -340,6 +340,33 @@ def make_handover_seal(rng: random.Random) -> list[float]:
     return out
 
 
+def make_footstep_soft(rng: random.Random) -> list[float]:
+    """Soft sandy soil boot step."""
+    dur = 0.085
+    n = int(dur * SAMPLE_RATE)
+    grit = bandpass([rng.uniform(-1.0, 1.0) for _ in range(n)], 260.0, 1900.0)
+    out = [0.0] * n
+    for i in range(n):
+        t = i / SAMPLE_RATE
+        thump = math.sin(2.0 * math.pi * 135.0 * t) * env_ad(t, 0.003, 0.055, 2.8) * 0.45
+        sand = grit[i] * env_ad(t, 0.004, 0.068, 1.9) * 0.55
+        out[i] = thump + sand
+    return out
+
+
+def make_farmer_shrug(rng: random.Random) -> list[float]:
+    """Gentle muted wooden knock for blocked step or action."""
+    dur = 0.14
+    n = int(dur * SAMPLE_RATE)
+    out = [0.0] * n
+    for i in range(n):
+        t = i / SAMPLE_RATE
+        f1 = math.sin(2.0 * math.pi * (240.0 - 45.0 * t) * t) * env_ad(t, 0.002, 0.055, 2.6) * 0.55
+        f2 = math.sin(2.0 * math.pi * 165.0 * (t - 0.055)) * env_ad(t - 0.055, 0.003, 0.065, 2.4) * 0.48
+        out[i] = f1 + f2 + rng.uniform(-0.04, 0.04) * env_ad(t, 0.002, 0.08, 2.0)
+    return out
+
+
 def main() -> None:
     rng = random.Random(20261225)
     write_wav("rain_ambient.wav", make_rain_ambient(rng), peak_db=-9.0)
@@ -355,6 +382,8 @@ def main() -> None:
     write_wav("crop_flood.wav", make_crop_flood(rng), peak_db=-2.5)
     write_wav("ui_tap.wav", make_ui_tap(rng), peak_db=-6.0)
     write_wav("handover_seal.wav", make_handover_seal(rng), peak_db=-3.5)
+    write_wav("footstep_soft.wav", make_footstep_soft(rng), peak_db=-6.5)
+    write_wav("farmer_shrug.wav", make_farmer_shrug(rng), peak_db=-4.5)
 
 
 if __name__ == "__main__":

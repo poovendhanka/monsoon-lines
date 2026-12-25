@@ -49,7 +49,6 @@ static func tile_aabb(idx: int, state: GameState) -> AABB:
 static func ray_aabb_distance(origin: Vector3, dir: Vector3, box: AABB) -> float:
 	var t_min: float = 0.0
 	var t_max: float = 1e9
-	var axes: Array[Vector3] = [Vector3.RIGHT, Vector3.UP, Vector3.BACK]
 	var min_p: Vector3 = box.position
 	var max_p: Vector3 = box.position + box.size
 

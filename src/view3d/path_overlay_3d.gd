@@ -1,7 +1,8 @@
 class_name PathOverlay3D
 extends Node3D
-## Playful diegetic ground highlights: reachable tile glow, stepping-stone path dots,
-## adjacent dig/raise rings, selected tile lift beacon, and tutorial target halo.
+## Delicate translucent glass ground highlights: soft reachable glow rings,
+## stepping-stone path dots, subtle adjacent edit halos, sculpted Dig/Raise
+## chevrons, and pulsing tutorial beacon.
 
 var _reach_root: Node3D = null
 var _adj_root: Node3D = null
@@ -20,12 +21,12 @@ var _time_acc: float = 0.0
 
 
 func _ready() -> void:
-	_reach_mat = _emissive(Color("#FFF0B8"), 0.36)
-	_adj_mat = _emissive(Color("#FF9E64"), 0.50)
-	_dot_mat = _emissive(Color("#FFF9E0"), 0.90)
-	_dig_mat = _emissive(Color("#2D9CDB"), 0.85)
-	_raise_mat = _emissive(Color("#E67A45"), 0.85)
-	_tut_mat = _emissive(Color("#FFD154"), 0.95)
+	_reach_mat = _emissive(Color("#FFF6DC"), 0.16, 0.34)
+	_adj_mat = _emissive(Color("#F08A4E"), 0.64, 0.56)
+	_dot_mat = _emissive(Color("#FFFBF0"), 0.90, 0.65)
+	_dig_mat = _emissive(Color("#2D95C4"), 0.88, 0.55)
+	_raise_mat = _emissive(Color("#D46738"), 0.88, 0.55)
+	_tut_mat = _emissive(Color("#F4BF3E"), 0.90, 0.85)
 
 	_reach_root = Node3D.new()
 	_adj_root = Node3D.new()
@@ -40,22 +41,24 @@ func _ready() -> void:
 
 	_selected_ring = MeshInstance3D.new()
 	var tor := TorusMesh.new()
-	tor.inner_radius = 0.40
-	tor.outer_radius = 0.48
+	tor.inner_radius = 0.41
+	tor.outer_radius = 0.46
+	tor.rings = 24
+	tor.ring_segments = 6
 	_selected_ring.mesh = tor
-	_selected_ring.material_override = _tut_mat
+	_selected_ring.material_override = _emissive(Color("#FFFFFF"), 0.88, 0.72)
 	_selected_ring.visible = false
 	add_child(_selected_ring)
 
 
-func _emissive(c: Color, alpha: float) -> StandardMaterial3D:
+func _emissive(c: Color, alpha: float, energy: float) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = Color(c.r, c.g, c.b, alpha)
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.emission_enabled = true
 	m.emission = c
-	m.emission_energy_multiplier = 0.65
-	m.roughness = 0.4
+	m.emission_energy_multiplier = energy
+	m.roughness = 0.32
 	return m
 
 
@@ -80,33 +83,42 @@ func show_planning_overlays(
 	_clear_node(_stamp_root)
 	_clear_node(_tut_root)
 
-	var flat_box := BoxMesh.new()
-	flat_box.size = Vector3(0.84, 0.035, 0.84)
+	# Delicate frosted-glass halo plates on reachable tiles (no chunky opaque yellow squares!).
+	var reach_ring := TorusMesh.new()
+	reach_ring.inner_radius = 0.32
+	reach_ring.outer_radius = 0.39
+	reach_ring.rings = 20
+	reach_ring.ring_segments = 5
 	for r_idx: int in reachable_tiles:
 		var plate := MeshInstance3D.new()
-		plate.mesh = flat_box
+		plate.mesh = reach_ring
 		plate.material_override = _reach_mat
-		plate.position = DioramaMetrics.tile_center_pos(r_idx, state) + Vector3(0.0, 0.035, 0.0)
+		plate.position = DioramaMetrics.tile_center_pos(r_idx, state) + Vector3(0.0, 0.036, 0.0)
 		_reach_root.add_child(plate)
 
-	var ring_mesh := TorusMesh.new()
-	ring_mesh.inner_radius = 0.36
-	ring_mesh.outer_radius = 0.43
+	var adj_ring := TorusMesh.new()
+	adj_ring.inner_radius = 0.39
+	adj_ring.outer_radius = 0.43
+	adj_ring.rings = 22
+	adj_ring.ring_segments = 5
 	for a_idx: int in adjacent_soil:
 		var r_m := MeshInstance3D.new()
-		r_m.mesh = ring_mesh
+		r_m.mesh = adj_ring
 		r_m.material_override = _adj_mat
-		r_m.position = DioramaMetrics.tile_center_pos(a_idx, state) + Vector3(0.0, 0.06, 0.0)
+		r_m.position = DioramaMetrics.tile_center_pos(a_idx, state) + Vector3(0.0, 0.055, 0.0)
 		_adj_root.add_child(r_m)
 
-	# Stepping-stone path breadcrumbs + queued Dig/Raise stamps!
+	# Stepping-stone path pearls + clean floating Dig/Raise chevrons!
 	var dot_mesh := SphereMesh.new()
-	dot_mesh.radius = 0.11
-	dot_mesh.height = 0.10
+	dot_mesh.radius = 0.095
+	dot_mesh.height = 0.07
+	dot_mesh.radial_segments = 10
+	dot_mesh.rings = 5
 	var stamp_cone := CylinderMesh.new()
-	stamp_cone.top_radius = 0.04
-	stamp_cone.bottom_radius = 0.22
-	stamp_cone.height = 0.24
+	stamp_cone.top_radius = 0.03
+	stamp_cone.bottom_radius = 0.19
+	stamp_cone.height = 0.22
+	stamp_cone.radial_segments = 8
 	for cmd_v: Variant in draft_plan:
 		if not (cmd_v is TurnCommand):
 			continue
@@ -116,32 +128,34 @@ func show_planning_overlays(
 			var dot := MeshInstance3D.new()
 			dot.mesh = dot_mesh
 			dot.material_override = _dot_mat
-			dot.position = wpos + Vector3(0.0, 0.09, 0.0)
+			dot.position = wpos + Vector3(0.0, 0.075, 0.0)
 			_path_root.add_child(dot)
 		elif cmd.is_action():
 			var marker := MeshInstance3D.new()
 			marker.mesh = stamp_cone
 			marker.material_override = _dig_mat if cmd.kind == TurnCommand.Kind.DIG else _raise_mat
-			marker.position = wpos + Vector3(0.0, 0.22, 0.0)
+			marker.position = wpos + Vector3(0.0, 0.24, 0.0)
 			if cmd.kind == TurnCommand.Kind.DIG:
 				marker.rotation_degrees = Vector3(180.0, 0.0, 0.0)
 			_stamp_root.add_child(marker)
 
 	if selected_idx >= 0 and selected_idx < state.get_size():
 		_selected_ring.visible = true
-		_selected_ring.position = DioramaMetrics.tile_center_pos(selected_idx, state) + Vector3(0.0, 0.10, 0.0)
+		_selected_ring.position = DioramaMetrics.tile_center_pos(selected_idx, state) + Vector3(0.0, 0.095, 0.0)
 	else:
 		_selected_ring.visible = false
 
-	# Pulsing golden beacon ring for Live Tour / Tutorial targets!
+	# Soft pulsing amber beacon halo for Tutorial / Live Tour targets.
+	var tut_tor := TorusMesh.new()
+	tut_tor.inner_radius = 0.37
+	tut_tor.outer_radius = 0.45
+	tut_tor.rings = 24
+	tut_tor.ring_segments = 6
 	for h_idx: int in tutorial_highlights:
 		var beacon := MeshInstance3D.new()
-		var bt := TorusMesh.new()
-		bt.inner_radius = 0.35
-		bt.outer_radius = 0.49
-		beacon.mesh = bt
+		beacon.mesh = tut_tor
 		beacon.material_override = _tut_mat
-		beacon.position = DioramaMetrics.tile_center_pos(h_idx, state) + Vector3(0.0, 0.14, 0.0)
+		beacon.position = DioramaMetrics.tile_center_pos(h_idx, state) + Vector3(0.0, 0.12, 0.0)
 		_tut_root.add_child(beacon)
 
 
@@ -157,10 +171,10 @@ func clear_all() -> void:
 
 func _process(delta: float) -> void:
 	_time_acc += delta
-	var pulse: float = 1.0 + sin(_time_acc * 5.2) * 0.09
+	var pulse: float = 1.0 + sin(_time_acc * 4.4) * 0.075
 	if _selected_ring != null and _selected_ring.visible:
 		_selected_ring.scale = Vector3(pulse, 1.0, pulse)
 	if _tut_root != null:
 		for ch: Node in _tut_root.get_children():
 			(ch as Node3D).scale = Vector3(pulse, 1.0, pulse)
-			(ch as Node3D).position.y += sin(_time_acc * 4.0) * delta * 0.12
+			(ch as Node3D).position.y += sin(_time_acc * 3.8) * delta * 0.09

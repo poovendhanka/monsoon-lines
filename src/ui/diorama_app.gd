@@ -1,7 +1,8 @@
 class_name DioramaApp
 extends Control
-## Playful, zero-jargon portrait 3D app shell for Monsoon Lines 2.0.
-## Full-screen sunlit 3D valley diorama behind tactile diegetic UI cards & overlays.
+## Minimal frosted-glass portrait 3D app shell for Monsoon Lines 2.0.
+## Open-sky Fraunces wordmark, Plus Jakarta Sans UI, crisp custom vector icons,
+## adaptive sunlit <-> storm glass pills, Settings & Field Guide modals, and Live Tour.
 
 var save_manager: SaveManager = null
 var balance: BalanceConfig = null
@@ -16,15 +17,19 @@ var _maps_cache: Array[Dictionary] = []
 var _tutorials_cache: Array[Dictionary] = []
 var _ai_profiles: Dictionary = {}
 
-# Layers
+# Screens & Overlays
 var _ui_layer: Control = null
 var _title_panel: Control = null
 var _setup_panel: Control = null
 var _hud_panel: Control = null
 var _handover_panel: Control = null
 var _result_panel: Control = null
-var _modal_layer: Control = null
+var _settings_modal: Control = null
+var _guide_modal: Control = null
 var _action_bubble: WorldActionBubble = null
+
+# Adaptive glass registry (smooth sunlit -> storm transitions!)
+var _adaptive_panels: Array[Dictionary] = [] # {mat, label, icon, is_card}
 
 # Dynamic HUD refs
 var _p1_basket_lbl: Label = null
@@ -32,21 +37,22 @@ var _p2_basket_lbl: Label = null
 var _p1_basket_box: PanelContainer = null
 var _p2_basket_box: PanelContainer = null
 var _round_pill_lbl: Label = null
-var _cloud_btns: Array[Button] = []
+var _cloud_btns: Array[Dictionary] = []
 var _active_cloud_idx: int = -1
-var _boot_pips: Array[ColorRect] = []
-var _shovel_pips: Array[ColorRect] = []
+var _boot_pips: Array[Panel] = []
+var _shovel_pips: Array[Panel] = []
 var _bottom_plan_row: HBoxContainer = null
 var _bottom_play_row: HBoxContainer = null
 var _event_chip_lbl: Label = null
-var _speed_btn: Button = null
+var _speed_lbl: Label = null
 var _tour_banner: PanelContainer = null
 var _tour_badge_lbl: Label = null
 var _tour_text_lbl: Label = null
-var _tour_next_btn: Button = null
+var _tour_next_btn: Dictionary = {}
 var _preview_banner: PanelContainer = null
 var _handover_title_lbl: Label = null
-var _handover_btn: Button = null
+var _handover_btn_dict: Dictionary = {}
+var _handover_veil: ColorRect = null
 var _handover_ready_at: float = 0.0
 var _result_title_lbl: Label = null
 var _result_score_lbl: Label = null
@@ -54,6 +60,7 @@ var _selected_tile: int = -1
 var _setup_mode: String = "solo"
 var _setup_diff: String = "easy"
 var _setup_list: VBoxContainer = null
+var _toast_panel: PanelContainer = null
 var _toast_lbl: Label = null
 var _toast_timer: float = 0.0
 var _ai_task_id: int = -1
@@ -64,7 +71,7 @@ var _ai_pending_p1: Array[TurnCommand] = []
 var _last_round_res: RoundResult = null
 var _continue_btn: Button = null
 var _nudge_active: bool = false
-var _nudge_btn: Button = null
+var _nudge_lbl: Label = null
 
 
 func _ready() -> void:
@@ -80,7 +87,7 @@ func _ready() -> void:
 	_load_maps()
 	_refresh_tutorials()
 
-	# 3D Diorama world inside full-viewport SubViewportContainer!
+	# Full-viewport 3D diorama world
 	var svc := SubViewportContainer.new()
 	svc.stretch = true
 	svc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -95,6 +102,7 @@ func _ready() -> void:
 
 	diorama = DioramaRoot.new()
 	diorama.name = "DioramaRoot"
+	diorama.storm_changed_cb = Callable(self, "_on_storm_changed")
 	sv.add_child(diorama)
 
 	audio_manager = AudioManager.new()
@@ -127,6 +135,8 @@ func _ready() -> void:
 	_build_hud()
 	_build_handover()
 	_build_result()
+	_build_settings_modal()
+	_build_guide_modal()
 	_build_toast()
 
 	diorama.diorama_camera.tile_tapped.connect(_on_tile_tapped)
@@ -135,7 +145,6 @@ func _ready() -> void:
 			_action_bubble.hide_bubble()
 	)
 
-	# Load first valley immediately for the live sunlit Title background!
 	if not _maps_cache.is_empty():
 		var m0: MapDefinition = _maps_cache[0]["def"]
 		diorama.load_state(m0.create_initial_state(balance, 777), true)
@@ -170,42 +179,39 @@ func _apply_settings() -> void:
 	diorama.diorama_camera.set_camera_sensitivity(float(save_manager.get_setting("camera_sensitivity", 1.0)))
 	var spd: int = int(save_manager.get_setting("anim_speed", 1))
 	director.set_speed(float(spd))
-	if _speed_btn != null:
-		_speed_btn.text = "2×" if spd >= 2 else "1×"
+	if _speed_lbl != null:
+		_speed_lbl.text = "2×" if spd >= 2 else "1×"
 
 
-func _make_card_style(bg: Color, border: Color = Color("#3A2E26"), rad: int = 26) -> StyleBoxFlat:
+func _register_adaptive(mat: ShaderMaterial, lbl: Label = null, icon: MinimalIcon = null, is_card: bool = false) -> void:
+	_adaptive_panels.append({"mat": mat, "label": lbl, "icon": icon, "is_card": is_card})
+
+
+func _on_storm_changed(t: float) -> void:
+	var bg_light: Color = GlassTheme.SUN_GLASS_LIGHT.lerp(GlassTheme.STORM_GLASS_LIGHT, t)
+	var bg_card: Color = GlassTheme.SUN_GLASS_CARD.lerp(GlassTheme.STORM_GLASS_CARD, t)
+	var rim_top: Color = GlassTheme.SUN_RIM_TOP.lerp(GlassTheme.STORM_RIM_TOP, t)
+	var rim_bot: Color = GlassTheme.SUN_RIM_BOT.lerp(GlassTheme.STORM_RIM_BOT, t)
+	var ink: Color = GlassTheme.SUN_INK_PRIMARY.lerp(GlassTheme.STORM_INK_PRIMARY, t)
+	for entry: Dictionary in _adaptive_panels:
+		var mat: ShaderMaterial = entry["mat"]
+		if is_instance_valid(mat):
+			mat.set_shader_parameter("glass_color", bg_card if bool(entry["is_card"]) else bg_light)
+			mat.set_shader_parameter("rim_color_top", rim_top)
+			mat.set_shader_parameter("rim_color_bottom", rim_bot)
+		var lbl: Label = entry["label"]
+		if lbl != null and is_instance_valid(lbl):
+			lbl.add_theme_color_override("font_color", ink)
+		var ic: MinimalIcon = entry["icon"]
+		if ic != null and is_instance_valid(ic):
+			ic.set_color(ink)
+
+
+func _make_pip_style(col: Color, rad: int = 999) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = bg
-	sb.border_color = border
-	sb.set_border_width_all(3)
+	sb.bg_color = col
 	sb.set_corner_radius_all(rad)
-	sb.shadow_color = Color(0.1, 0.08, 0.05, 0.24)
-	sb.shadow_size = 10
-	sb.shadow_offset = Vector2(0, 5)
-	sb.content_margin_left = 20
-	sb.content_margin_right = 20
-	sb.content_margin_top = 14
-	sb.content_margin_bottom = 14
 	return sb
-
-
-func _make_btn(text: String, bg: Color, fg: Color, min_h: int = 96, font_sz: int = 32) -> Button:
-	var b := Button.new()
-	b.text = text
-	b.custom_minimum_size = Vector2(0, min_h)
-	b.add_theme_font_size_override("font_size", font_sz)
-	b.add_theme_color_override("font_color", fg)
-	var sb: StyleBoxFlat = _make_card_style(bg, Color("#2D241E"), 24)
-	b.add_theme_stylebox_override("normal", sb)
-	var sp: StyleBoxFlat = sb.duplicate()
-	sp.bg_color = bg.darkened(0.12)
-	b.add_theme_stylebox_override("pressed", sp)
-	var sd: StyleBoxFlat = sb.duplicate()
-	sd.bg_color = Color("#D8CEB8")
-	b.add_theme_stylebox_override("disabled", sd)
-	b.add_theme_color_override("font_disabled_color", Color("#7C7062"))
-	return b
 
 
 func _build_title() -> void:
@@ -214,100 +220,126 @@ func _build_title() -> void:
 	_title_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_ui_layer.add_child(_title_panel)
 
-	var vbox := VBoxContainer.new()
-	vbox.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	vbox.offset_left = 72
-	vbox.offset_right = -72
-	vbox.offset_top = -760
-	vbox.offset_bottom = -96
-	vbox.add_theme_constant_override("separation", 20)
-	_title_panel.add_child(vbox)
+	# Quiet top-right utility circles (Field Guide + Settings), Monument Valley style!
+	var util_row := HBoxContainer.new()
+	util_row.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	util_row.offset_left = -196
+	util_row.offset_right = -36
+	util_row.offset_top = 54
+	util_row.offset_bottom = 122
+	util_row.add_theme_constant_override("separation", 12)
+	_title_panel.add_child(util_row)
 
-	# Title banner floating warmly over the live rotating sunlit valley
-	var header_card := PanelContainer.new()
-	header_card.add_theme_stylebox_override("panel", _make_card_style(Color(0.97, 0.94, 0.87, 0.92)))
-	header_card.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	header_card.offset_left = 64
-	header_card.offset_right = -64
-	header_card.offset_top = 120
-	header_card.offset_bottom = 290
-	_title_panel.add_child(header_card)
+	var guide_d: Dictionary = GlassTheme.make_glass_button("", MinimalIcon.Kind.BOOK, GlassTheme.SUN_GLASS_LIGHT, GlassTheme.SUN_INK_PRIMARY, 68, 26, GlassTheme.RADIUS_PILL, 500, 12)
+	(guide_d["button"] as Button).custom_minimum_size = Vector2(68, 68)
+	(guide_d["button"] as Button).pressed.connect(func() -> void: _tap_sfx(); _guide_modal.visible = true)
+	util_row.add_child(guide_d["button"])
 
-	var h_v := VBoxContainer.new()
-	h_v.alignment = BoxContainer.ALIGNMENT_CENTER
-	header_card.add_child(h_v)
+	var set_d: Dictionary = GlassTheme.make_glass_button("", MinimalIcon.Kind.SETTINGS, GlassTheme.SUN_GLASS_LIGHT, GlassTheme.SUN_INK_PRIMARY, 68, 26, GlassTheme.RADIUS_PILL, 500, 12)
+	(set_d["button"] as Button).custom_minimum_size = Vector2(68, 68)
+	(set_d["button"] as Button).pressed.connect(func() -> void: _tap_sfx(); _open_settings())
+	util_row.add_child(set_d["button"])
+
+	# Open-sky floating editorial wordmark (ZERO beige box behind title!)
+	var header_v := VBoxContainer.new()
+	header_v.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	header_v.offset_left = 48
+	header_v.offset_right = -48
+	header_v.offset_top = 152
+	header_v.offset_bottom = 320
+	header_v.alignment = BoxContainer.ALIGNMENT_CENTER
+	header_v.add_theme_constant_override("separation", 10)
+	_title_panel.add_child(header_v)
 
 	var title := Label.new()
-	title.text = "MONSOON LINES"
+	title.text = "MONSOON\nLINES"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 58)
-	title.add_theme_color_override("font_color", Color("#2D241E"))
-	h_v.add_child(title)
+	title.add_theme_font_override("font", GlassTheme.display_font(600, 72.0, 5))
+	title.add_theme_font_size_override("font_size", 74)
+	title.add_theme_color_override("font_color", Color("#1F1A16"))
+	title.add_theme_color_override("font_shadow_color", Color(1.0, 0.98, 0.94, 0.65))
+	title.add_theme_constant_override("shadow_offset_y", 2)
+	title.add_theme_constant_override("shadow_outline_size", 10)
+	title.add_theme_constant_override("line_spacing", -10)
+	header_v.add_child(title)
+
+	var rule := ColorRect.new()
+	rule.custom_minimum_size = Vector2(68, 2)
+	rule.color = Color(0.24, 0.19, 0.16, 0.45)
+	rule.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	header_v.add_child(rule)
 
 	var sub := Label.new()
-	sub.text = "Walk the terraces · Steer the storm"
+	sub.text = "SHAPE THE VALLEY"
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sub.add_theme_font_size_override("font_size", 26)
-	sub.add_theme_color_override("font_color", Color("#5B4C3D"))
-	h_v.add_child(sub)
+	sub.add_theme_font_override("font", GlassTheme.ui_font(600, 4))
+	sub.add_theme_font_size_override("font_size", 19)
+	sub.add_theme_color_override("font_color", Color(0.22, 0.18, 0.15, 0.78))
+	header_v.add_child(sub)
 
-	# Bouncing Live Tour CTA (recommended default #1 for new players!)
-	var tour_btn: Button = _make_btn("★  Try Live Tour!", Color("#F2B830"), Color("#2D241E"), 102, 34)
-	tour_btn.pressed.connect(func() -> void:
+	# Sleek floating frosted-glass action dock anchored low so the living diorama owns the screen.
+	var dock_v := VBoxContainer.new()
+	dock_v.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	dock_v.offset_left = 76
+	dock_v.offset_right = -76
+	dock_v.offset_top = -476
+	dock_v.offset_bottom = -88
+	dock_v.alignment = BoxContainer.ALIGNMENT_END
+	dock_v.add_theme_constant_override("separation", 14)
+	_title_panel.add_child(dock_v)
+
+	var cont_d: Dictionary = GlassTheme.make_glass_button("Continue", MinimalIcon.Kind.PLAY, GlassTheme.ACCENT_STEP, Color("#FFFFFF"), 82, 26, GlassTheme.RADIUS_PILL, 600)
+	_continue_btn = cont_d["button"]
+	_continue_btn.pressed.connect(_on_continue_match)
+	_continue_btn.visible = false
+	dock_v.add_child(_continue_btn)
+
+	var solo_d: Dictionary = GlassTheme.make_glass_button("Solo", MinimalIcon.Kind.PLAY, GlassTheme.ACCENT_P1, Color("#FFFFFF"), 88, 28, GlassTheme.RADIUS_PILL, 600)
+	(solo_d["button"] as Button).pressed.connect(func() -> void: _tap_sfx(); _open_setup("solo"))
+	dock_v.add_child(solo_d["button"])
+
+	var pnp_d: Dictionary = GlassTheme.make_glass_button("Pass & Play", MinimalIcon.Kind.CIRCLE, GlassTheme.ACCENT_P2, Color("#FFFFFF"), 88, 28, GlassTheme.RADIUS_PILL, 600)
+	(pnp_d["button"] as Button).pressed.connect(func() -> void: _tap_sfx(); _open_setup("pnp"))
+	dock_v.add_child(pnp_d["button"])
+
+	var sub_row := HBoxContainer.new()
+	sub_row.add_theme_constant_override("separation", 12)
+	dock_v.add_child(sub_row)
+
+	var learn_d: Dictionary = GlassTheme.make_glass_button("Learn", MinimalIcon.Kind.BOOK, GlassTheme.SUN_GLASS_LIGHT, GlassTheme.SUN_INK_PRIMARY, 74, 24, GlassTheme.RADIUS_PILL, 500)
+	(learn_d["button"] as Button).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	(learn_d["button"] as Button).pressed.connect(func() -> void: _tap_sfx(); _open_setup("tutorial"))
+	sub_row.add_child(learn_d["button"])
+
+	var tour_d: Dictionary = GlassTheme.make_glass_button("Live Tour", MinimalIcon.Kind.TOUR, Color(0.95, 0.78, 0.34, 0.76), Color("#231D15"), 74, 24, GlassTheme.RADIUS_PILL, 600)
+	(tour_d["button"] as Button).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	(tour_d["button"] as Button).pressed.connect(func() -> void:
 		_tap_sfx()
 		_start_tutorial_by_path("res://data/tutorials/00_live_tour.json")
 	)
-	vbox.add_child(tour_btn)
-
-	_continue_btn = _make_btn("Continue Match", Color("#5F8D3E"), Color("#FFFFFF"), 96, 32)
-	_continue_btn.pressed.connect(_on_continue_match)
-	_continue_btn.visible = false
-	vbox.add_child(_continue_btn)
-
-	var solo_btn: Button = _make_btn("Solo vs AI", Color("#C85A32"), Color("#FFFFFF"), 106, 34)
-	solo_btn.pressed.connect(func() -> void:
-		_tap_sfx()
-		_open_setup("solo")
-	)
-	vbox.add_child(solo_btn)
-
-	var pnp_btn: Button = _make_btn("Pass & Play", Color("#4A3F7A"), Color("#FFFFFF"), 106, 34)
-	pnp_btn.pressed.connect(func() -> void:
-		_tap_sfx()
-		_open_setup("pnp")
-	)
-	vbox.add_child(pnp_btn)
-
-	var tut_btn: Button = _make_btn("Tutorials & Watch", Color("#FBF5E8"), Color("#2D241E"), 96, 30)
-	tut_btn.pressed.connect(func() -> void:
-		_tap_sfx()
-		_open_setup("tutorial")
-	)
-	vbox.add_child(tut_btn)
+	sub_row.add_child(tour_d["button"])
 
 
 func _build_setup() -> void:
-	_setup_panel = PanelContainer.new()
-	_setup_panel.add_theme_stylebox_override("panel", _make_card_style(Color(0.96, 0.92, 0.84, 0.96)))
+	var wrap := GlassTheme.make_glass_panel(GlassTheme.SUN_GLASS_CARD, GlassTheme.RADIUS_SHEET, 28, 28)
+	_setup_panel = wrap["panel"]
 	_setup_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_setup_panel.offset_left = 42
-	_setup_panel.offset_right = -42
-	_setup_panel.offset_top = 110
-	_setup_panel.offset_bottom = -90
+	_setup_panel.offset_left = 44
+	_setup_panel.offset_right = -44
+	_setup_panel.offset_top = 128
+	_setup_panel.offset_bottom = -96
 	_ui_layer.add_child(_setup_panel)
 
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 18)
-	_setup_panel.add_child(v)
+	(wrap["content"] as MarginContainer).add_child(v)
 
-	var back: Button = _make_btn("← Back", Color("#E6DCC6"), Color("#2D241E"), 76, 26)
-	back.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	back.custom_minimum_size = Vector2(180, 76)
-	back.pressed.connect(func() -> void:
-		_tap_sfx()
-		_show_screen(_title_panel)
-	)
-	v.add_child(back)
+	var back_d: Dictionary = GlassTheme.make_glass_button("Back", MinimalIcon.Kind.BACK, Color(1.0, 1.0, 1.0, 0.44), GlassTheme.SUN_INK_PRIMARY, 66, 22, GlassTheme.RADIUS_PILL, 500, 18)
+	var back_btn: Button = back_d["button"]
+	back_btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	back_btn.custom_minimum_size = Vector2(148, 66)
+	back_btn.pressed.connect(func() -> void: _tap_sfx(); _show_screen(_title_panel))
+	v.add_child(back_btn)
 
 	var sc := ScrollContainer.new()
 	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -315,7 +347,7 @@ func _build_setup() -> void:
 
 	_setup_list = VBoxContainer.new()
 	_setup_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_setup_list.add_theme_constant_override("separation", 16)
+	_setup_list.add_theme_constant_override("separation", 14)
 	sc.add_child(_setup_list)
 
 
@@ -325,36 +357,38 @@ func _open_setup(mode_key: String) -> void:
 		ch.queue_free()
 
 	if mode_key == "solo":
-		var h := Label.new()
-		h.text = "Pick a Rival"
-		h.add_theme_font_size_override("font_size", 38)
-		h.add_theme_color_override("font_color", Color("#2D241E"))
-		_setup_list.add_child(h)
-
+		_add_section_heading(_setup_list, "Opponent")
 		var diff_row := HBoxContainer.new()
-		diff_row.add_theme_constant_override("separation", 14)
+		diff_row.add_theme_constant_override("separation", 12)
 		_setup_list.add_child(diff_row)
-		var b_easy: Button = _make_btn("Relaxed", Color("#6FB345") if _setup_diff == "easy" else Color("#E6DCC6"), Color("#FFFFFF") if _setup_diff == "easy" else Color("#2D241E"), 88, 28)
-		b_easy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b_easy.pressed.connect(func() -> void: _setup_diff = "easy"; _open_setup("solo"))
-		diff_row.add_child(b_easy)
-		var b_hard: Button = _make_btn("Clever", Color("#C85A32") if _setup_diff == "hard" else Color("#E6DCC6"), Color("#FFFFFF") if _setup_diff == "hard" else Color("#2D241E"), 88, 28)
-		b_hard.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b_hard.pressed.connect(func() -> void: _setup_diff = "hard"; _open_setup("solo"))
-		diff_row.add_child(b_hard)
+
+		var easy_d: Dictionary = GlassTheme.make_glass_button(
+			"Easy", -1,
+			GlassTheme.ACCENT_STEP if _setup_diff == "easy" else Color(1.0, 1.0, 1.0, 0.40),
+			Color("#FFFFFF") if _setup_diff == "easy" else GlassTheme.SUN_INK_PRIMARY,
+			74, 24, GlassTheme.RADIUS_PILL, 600
+		)
+		(easy_d["button"] as Button).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		(easy_d["button"] as Button).pressed.connect(func() -> void: _tap_sfx(); _setup_diff = "easy"; _open_setup("solo"))
+		diff_row.add_child(easy_d["button"])
+
+		var hard_d: Dictionary = GlassTheme.make_glass_button(
+			"Hard", -1,
+			GlassTheme.ACCENT_P1 if _setup_diff == "hard" else Color(1.0, 1.0, 1.0, 0.40),
+			Color("#FFFFFF") if _setup_diff == "hard" else GlassTheme.SUN_INK_PRIMARY,
+			74, 24, GlassTheme.RADIUS_PILL, 600
+		)
+		(hard_d["button"] as Button).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		(hard_d["button"] as Button).pressed.connect(func() -> void: _tap_sfx(); _setup_diff = "hard"; _open_setup("solo"))
+		diff_row.add_child(hard_d["button"])
 
 	if mode_key == "solo" or mode_key == "pnp":
-		var mh := Label.new()
-		mh.text = "Choose a Valley"
-		mh.add_theme_font_size_override("font_size", 36)
-		mh.add_theme_color_override("font_color", Color("#2D241E"))
-		_setup_list.add_child(mh)
-
+		_add_section_heading(_setup_list, "Valley")
 		for m_entry: Dictionary in _maps_cache:
 			var md: MapDefinition = m_entry["def"]
 			var m_path: String = str(m_entry["path"])
-			var btn: Button = _make_btn("%s" % md.display_name, Color("#FBF5E8"), Color("#2D241E"), 102, 30)
-			btn.pressed.connect(func() -> void:
+			var bd: Dictionary = GlassTheme.make_glass_button(md.display_name, -1, Color(1.0, 1.0, 1.0, 0.56), GlassTheme.SUN_INK_PRIMARY, 84, 26, GlassTheme.RADIUS_CARD, 600)
+			(bd["button"] as Button).pressed.connect(func() -> void:
 				_tap_sfx()
 				if mode_key == "solo":
 					controller.start_solo_ai(md, balance, _setup_diff, m_path)
@@ -362,46 +396,83 @@ func _open_setup(mode_key: String) -> void:
 					controller.start_pass_and_play(md, balance, m_path)
 				_enter_gameplay()
 			)
-			_setup_list.add_child(btn)
+			_setup_list.add_child(bd["button"])
 	else:
 		_refresh_tutorials()
-		var th := Label.new()
-		th.text = "Watch & Learn"
-		th.add_theme_font_size_override("font_size", 38)
-		th.add_theme_color_override("font_color", Color("#2D241E"))
-		_setup_list.add_child(th)
-
+		_add_section_heading(_setup_list, "Lessons")
 		for t_item: Dictionary in _tutorials_cache:
 			var e: Dictionary = t_item["entry"]
 			var done: bool = bool(t_item["completed"])
 			var t_path: String = str(e["path"])
 			var is_tour: bool = bool(e.get("is_live_tour", false))
-			var star: String = "★ " if done else ""
-			var card := PanelContainer.new()
-			card.add_theme_stylebox_override("panel", _make_card_style(Color("#FFF1C6") if is_tour else Color("#FBF5E8")))
-			_setup_list.add_child(card)
+
+			var card_d: Dictionary = GlassTheme.make_glass_panel(
+				Color(0.98, 0.90, 0.68, 0.62) if is_tour else Color(1.0, 1.0, 1.0, 0.48),
+				GlassTheme.RADIUS_CARD, 22, 18
+			)
+			_setup_list.add_child(card_d["panel"])
+
+			var ch_h := HBoxContainer.new()
+			ch_h.add_theme_constant_override("separation", 14)
+			(card_d["content"] as MarginContainer).add_child(ch_h)
+
 			var cv := VBoxContainer.new()
-			cv.add_theme_constant_override("separation", 8)
-			card.add_child(cv)
+			cv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			cv.add_theme_constant_override("separation", 4)
+			ch_h.add_child(cv)
+
+			var tag_lbl := Label.new()
+			tag_lbl.text = str(e.get("rule_tag", "Lesson")).to_upper()
+			tag_lbl.add_theme_font_override("font", GlassTheme.ui_font(600, 3))
+			tag_lbl.add_theme_font_size_override("font_size", 16)
+			tag_lbl.add_theme_color_override("font_color", Color("#9E5E1B") if is_tour else GlassTheme.SUN_INK_SECONDARY)
+			cv.add_child(tag_lbl)
+
+			var title_row := HBoxContainer.new()
+			title_row.add_theme_constant_override("separation", 8)
+			cv.add_child(title_row)
+			if done:
+				var chk := MinimalIcon.new()
+				chk.setup(MinimalIcon.Kind.CHECK, Color("#4D8232"), 22.0, 2.8)
+				title_row.add_child(chk)
 			var lbl := Label.new()
-			lbl.text = "%s%s" % [star, str(e["title"])]
-			lbl.add_theme_font_size_override("font_size", 30)
-			lbl.add_theme_color_override("font_color", Color("#2D241E"))
-			cv.add_child(lbl)
+			lbl.text = str(e["title"])
+			lbl.add_theme_font_override("font", GlassTheme.display_font(600, 36.0))
+			lbl.add_theme_font_size_override("font_size", 28)
+			lbl.add_theme_color_override("font_color", GlassTheme.SUN_INK_PRIMARY)
+			title_row.add_child(lbl)
+
 			var sub := Label.new()
 			sub.text = str(e["subtitle"])
 			sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			sub.add_theme_font_size_override("font_size", 22)
-			sub.add_theme_color_override("font_color", Color("#5B4C3D"))
+			sub.add_theme_font_override("font", GlassTheme.ui_font(400))
+			sub.add_theme_font_size_override("font_size", 20)
+			sub.add_theme_color_override("font_color", GlassTheme.SUN_INK_SECONDARY)
 			cv.add_child(sub)
-			var go_btn: Button = _make_btn("Watch Live!" if is_tour else "Play", Color("#F2B830") if is_tour else Color("#C85A32"), Color("#2D241E") if is_tour else Color("#FFFFFF"), 76, 26)
-			go_btn.pressed.connect(func() -> void:
-				_tap_sfx()
-				_start_tutorial_by_path(t_path)
+
+			var go_d: Dictionary = GlassTheme.make_glass_button(
+				"Watch" if is_tour else "Open",
+				MinimalIcon.Kind.TOUR if is_tour else MinimalIcon.Kind.PLAY,
+				Color(0.92, 0.72, 0.24, 0.85) if is_tour else GlassTheme.ACCENT_P1,
+				Color("#231D15") if is_tour else Color("#FFFFFF"),
+				64, 21, GlassTheme.RADIUS_PILL, 600, 18
 			)
-			cv.add_child(go_btn)
+			var go_btn: Button = go_d["button"]
+			go_btn.custom_minimum_size = Vector2(142, 64)
+			go_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			go_btn.pressed.connect(func() -> void: _tap_sfx(); _start_tutorial_by_path(t_path))
+			ch_h.add_child(go_btn)
 
 	_show_screen(_setup_panel)
+
+
+func _add_section_heading(parent: Control, text: String) -> void:
+	var h := Label.new()
+	h.text = text
+	h.add_theme_font_override("font", GlassTheme.display_font(600, 44.0))
+	h.add_theme_font_size_override("font_size", 38)
+	h.add_theme_color_override("font_color", GlassTheme.SUN_INK_PRIMARY)
+	parent.add_child(h)
 
 
 func _build_hud() -> void:
@@ -410,49 +481,71 @@ func _build_hud() -> void:
 	_hud_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_ui_layer.add_child(_hud_panel)
 
-	# Top compact woven harvest baskets + round pill
+	# Top floating slender glass pills
 	var top := HBoxContainer.new()
 	top.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	top.offset_left = 22
-	top.offset_right = -22
+	top.offset_left = 24
+	top.offset_right = -24
 	top.offset_top = 48
-	top.offset_bottom = 136
+	top.offset_bottom = 120
 	top.add_theme_constant_override("separation", 10)
 	_hud_panel.add_child(top)
 
-	_p2_basket_box = PanelContainer.new()
+	# P2 Indigo Harvest Capsule
+	var p2_d: Dictionary = GlassTheme.make_glass_panel(GlassTheme.ACCENT_P2_SOFT, GlassTheme.RADIUS_PILL, 18, 10)
+	_p2_basket_box = p2_d["panel"]
 	_p2_basket_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_p2_basket_box.add_theme_stylebox_override("panel", _make_card_style(Color("#ECE8F7"), Color("#4A3F7A"), 22))
 	top.add_child(_p2_basket_box)
+	var p2_h := HBoxContainer.new()
+	p2_h.alignment = BoxContainer.ALIGNMENT_CENTER
+	p2_h.add_theme_constant_override("separation", 10)
+	(p2_d["content"] as MarginContainer).add_child(p2_h)
+	var p2_ic := MinimalIcon.new()
+	p2_ic.setup(MinimalIcon.Kind.CIRCLE, Color("#4A3F7A"), 24.0, 3.0)
+	p2_h.add_child(p2_ic)
 	_p2_basket_lbl = Label.new()
-	_p2_basket_lbl.text = "○ 0/8"
-	_p2_basket_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_p2_basket_lbl.add_theme_font_size_override("font_size", 30)
-	_p2_basket_lbl.add_theme_color_override("font_color", Color("#322959"))
-	_p2_basket_box.add_child(_p2_basket_lbl)
+	_p2_basket_lbl.text = "0 / 8"
+	_p2_basket_lbl.add_theme_font_override("font", GlassTheme.display_font(600, 32.0, 0, true))
+	_p2_basket_lbl.add_theme_font_size_override("font_size", 28)
+	_p2_basket_lbl.add_theme_color_override("font_color", Color("#2D254F"))
+	p2_h.add_child(_p2_basket_lbl)
 
-	var round_box := PanelContainer.new()
-	round_box.add_theme_stylebox_override("panel", _make_card_style(Color("#FBF5E8"), Color("#3A2E26"), 22))
+	# Round glass pill
+	var r_d: Dictionary = GlassTheme.make_glass_panel(GlassTheme.SUN_GLASS_LIGHT, GlassTheme.RADIUS_PILL, 20, 10)
+	var round_box: PanelContainer = r_d["panel"]
 	top.add_child(round_box)
 	_round_pill_lbl = Label.new()
-	_round_pill_lbl.text = "R 1/15"
-	_round_pill_lbl.add_theme_font_size_override("font_size", 26)
-	_round_pill_lbl.add_theme_color_override("font_color", Color("#2D241E"))
-	round_box.add_child(_round_pill_lbl)
+	_round_pill_lbl.text = "R1"
+	_round_pill_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_round_pill_lbl.add_theme_font_override("font", GlassTheme.ui_font(600, 1, true))
+	_round_pill_lbl.add_theme_font_size_override("font_size", 24)
+	_round_pill_lbl.add_theme_color_override("font_color", GlassTheme.SUN_INK_PRIMARY)
+	(r_d["content"] as MarginContainer).add_child(_round_pill_lbl)
+	_register_adaptive(r_d["mat"], _round_pill_lbl, null, false)
 
-	_p1_basket_box = PanelContainer.new()
+	# P1 Terracotta Harvest Capsule
+	var p1_d: Dictionary = GlassTheme.make_glass_panel(GlassTheme.ACCENT_P1_SOFT, GlassTheme.RADIUS_PILL, 18, 10)
+	_p1_basket_box = p1_d["panel"]
 	_p1_basket_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_p1_basket_box.add_theme_stylebox_override("panel", _make_card_style(Color("#FBEAE2"), Color("#C85A32"), 22))
 	top.add_child(_p1_basket_box)
+	var p1_h := HBoxContainer.new()
+	p1_h.alignment = BoxContainer.ALIGNMENT_CENTER
+	p1_h.add_theme_constant_override("separation", 10)
+	(p1_d["content"] as MarginContainer).add_child(p1_h)
+	var p1_ic := MinimalIcon.new()
+	p1_ic.setup(MinimalIcon.Kind.DIAMOND, Color("#C85A32"), 24.0, 2.5)
+	p1_h.add_child(p1_ic)
 	_p1_basket_lbl = Label.new()
-	_p1_basket_lbl.text = "◇ 0/8"
-	_p1_basket_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_p1_basket_lbl.add_theme_font_size_override("font_size", 30)
-	_p1_basket_lbl.add_theme_color_override("font_color", Color("#8C361A"))
-	_p1_basket_box.add_child(_p1_basket_lbl)
+	_p1_basket_lbl.text = "0 / 8"
+	_p1_basket_lbl.add_theme_font_override("font", GlassTheme.display_font(600, 32.0, 0, true))
+	_p1_basket_lbl.add_theme_font_size_override("font_size", 28)
+	_p1_basket_lbl.add_theme_color_override("font_color", Color("#7C3116"))
+	p1_h.add_child(_p1_basket_lbl)
 
-	var home_btn: Button = _make_btn("⌂", Color("#FBF5E8"), Color("#2D241E"), 82, 34)
-	home_btn.custom_minimum_size = Vector2(82, 82)
+	# Circular home button
+	var home_d: Dictionary = GlassTheme.make_glass_button("", MinimalIcon.Kind.HOME, GlassTheme.SUN_GLASS_LIGHT, GlassTheme.SUN_INK_PRIMARY, 74, 26, GlassTheme.RADIUS_PILL, 500, 12)
+	var home_btn: Button = home_d["button"]
+	home_btn.custom_minimum_size = Vector2(74, 74)
 	home_btn.pressed.connect(func() -> void:
 		_tap_sfx()
 		tut_director.stop_tour()
@@ -460,187 +553,213 @@ func _build_hud() -> void:
 		_show_title()
 	)
 	top.add_child(home_btn)
+	_register_adaptive(home_d["mat"], null, home_d["icon"], false)
 
-	# 3 Floating Cloud Forecast Pills (tap to conjure live 3D rain clouds!)
+	# Compact rain forecast glass chips + compass circle
 	var clouds_row := HBoxContainer.new()
 	clouds_row.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	clouds_row.offset_left = 28
-	clouds_row.offset_right = -124
-	clouds_row.offset_top = 152
-	clouds_row.offset_bottom = 222
+	clouds_row.offset_left = 26
+	clouds_row.offset_right = -108
+	clouds_row.offset_top = 138
+	clouds_row.offset_bottom = 198
 	clouds_row.add_theme_constant_override("separation", 10)
 	_hud_panel.add_child(clouds_row)
 	_cloud_btns.clear()
 	for ci: int in range(3):
-		var cb: Button = _make_btn(["Now", "Next", "Soon"][ci], Color(0.95, 0.96, 0.98, 0.92), Color("#2D3E52"), 64, 22)
+		var cd: Dictionary = GlassTheme.make_glass_button("R%d" % (ci + 1), MinimalIcon.Kind.CLOUD, GlassTheme.SUN_GLASS_LIGHT, GlassTheme.SUN_INK_PRIMARY, 58, 20, GlassTheme.RADIUS_PILL, 600, 14)
+		var cb: Button = cd["button"]
 		cb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var c_idx: int = ci
 		cb.pressed.connect(func() -> void: _toggle_cloud_forecast(c_idx))
 		clouds_row.add_child(cb)
-		_cloud_btns.append(cb)
+		_cloud_btns.append(cd)
+		_register_adaptive(cd["mat"], cd["label"], cd["icon"], false)
 
-	# Compass reset button right beside cloud pills
-	var compass: Button = _make_btn("◎", Color(0.98, 0.95, 0.88, 0.92), Color("#2D241E"), 64, 28)
-	compass.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	compass.offset_left = -108
-	compass.offset_right = -24
-	compass.offset_top = 152
-	compass.offset_bottom = 216
-	compass.pressed.connect(func() -> void:
+	var comp_d: Dictionary = GlassTheme.make_glass_button("", MinimalIcon.Kind.COMPASS, GlassTheme.SUN_GLASS_LIGHT, GlassTheme.SUN_INK_PRIMARY, 58, 24, GlassTheme.RADIUS_PILL, 500, 10)
+	var comp_btn: Button = comp_d["button"]
+	comp_btn.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	comp_btn.offset_left = -94
+	comp_btn.offset_right = -24
+	comp_btn.offset_top = 138
+	comp_btn.offset_bottom = 198
+	comp_btn.pressed.connect(func() -> void:
 		_tap_sfx()
 		diorama.diorama_camera.reset_to_home(false)
 	)
-	_hud_panel.add_child(compass)
+	_hud_panel.add_child(comp_btn)
+	_register_adaptive(comp_d["mat"], null, comp_d["icon"], false)
 
-	# Preview sky ribbon
-	_preview_banner = PanelContainer.new()
-	_preview_banner.add_theme_stylebox_override("panel", _make_card_style(Color(0.24, 0.34, 0.45, 0.92), Color("#FFFFFF"), 18))
+	# Sleek Preview pill ribbon (zero emojis!)
+	var pb_d: Dictionary = GlassTheme.make_glass_panel(Color(0.14, 0.36, 0.50, 0.72), GlassTheme.RADIUS_PILL, 24, 10)
+	_preview_banner = pb_d["panel"]
 	_preview_banner.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	_preview_banner.offset_left = 48
-	_preview_banner.offset_right = -48
-	_preview_banner.offset_top = 232
-	_preview_banner.offset_bottom = 294
+	_preview_banner.offset_left = 120
+	_preview_banner.offset_right = -120
+	_preview_banner.offset_top = 216
+	_preview_banner.offset_bottom = 268
 	_preview_banner.visible = false
 	var pb_lbl := Label.new()
-	pb_lbl.text = "✨ PEEK — Just your moves!"
+	pb_lbl.text = "Preview · Your moves only"
 	pb_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	pb_lbl.add_theme_font_size_override("font_size", 24)
-	pb_lbl.add_theme_color_override("font_color", Color("#FFF8E6"))
-	_preview_banner.add_child(pb_lbl)
+	pb_lbl.add_theme_font_override("font", GlassTheme.ui_font(600, 1))
+	pb_lbl.add_theme_font_size_override("font_size", 21)
+	pb_lbl.add_theme_color_override("font_color", Color("#F4FAFD"))
+	(pb_d["content"] as MarginContainer).add_child(pb_lbl)
 	_hud_panel.add_child(_preview_banner)
 
-	# Live Tour speech bubble card
-	_tour_banner = PanelContainer.new()
-	_tour_banner.add_theme_stylebox_override("panel", _make_card_style(Color("#FFF5CF"), Color("#C88A1E"), 24))
+	# Minimal frosted Live Tour strip
+	var tb_d: Dictionary = GlassTheme.make_glass_panel(GlassTheme.SUN_GLASS_CARD, GlassTheme.RADIUS_CARD, 20, 14)
+	_tour_banner = tb_d["panel"]
 	_tour_banner.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	_tour_banner.offset_left = 28
-	_tour_banner.offset_right = -28
-	_tour_banner.offset_top = 234
-	_tour_banner.offset_bottom = 356
+	_tour_banner.offset_left = 26
+	_tour_banner.offset_right = -26
+	_tour_banner.offset_top = 214
+	_tour_banner.offset_bottom = 318
 	_tour_banner.visible = false
 	_hud_panel.add_child(_tour_banner)
+
 	var tb_h := HBoxContainer.new()
-	tb_h.add_theme_constant_override("separation", 12)
-	_tour_banner.add_child(tb_h)
+	tb_h.add_theme_constant_override("separation", 14)
+	(tb_d["content"] as MarginContainer).add_child(tb_h)
+
+	var accent_bar := Panel.new()
+	accent_bar.custom_minimum_size = Vector2(5, 0)
+	accent_bar.add_theme_stylebox_override("panel", _make_pip_style(Color("#E5AC2A"), 3))
+	tb_h.add_child(accent_bar)
+
 	var tb_v := VBoxContainer.new()
 	tb_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tb_v.alignment = BoxContainer.ALIGNMENT_CENTER
 	tb_h.add_child(tb_v)
+
 	_tour_badge_lbl = Label.new()
-	_tour_badge_lbl.add_theme_font_size_override("font_size", 20)
-	_tour_badge_lbl.add_theme_color_override("font_color", Color("#A46512"))
+	_tour_badge_lbl.add_theme_font_override("font", GlassTheme.ui_font(600, 3))
+	_tour_badge_lbl.add_theme_font_size_override("font_size", 16)
+	_tour_badge_lbl.add_theme_color_override("font_color", Color("#A46816"))
 	tb_v.add_child(_tour_badge_lbl)
+
 	_tour_text_lbl = Label.new()
 	_tour_text_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_tour_text_lbl.add_theme_font_size_override("font_size", 26)
-	_tour_text_lbl.add_theme_color_override("font_color", Color("#2D241E"))
+	_tour_text_lbl.add_theme_font_override("font", GlassTheme.ui_font(500))
+	_tour_text_lbl.add_theme_font_size_override("font_size", 24)
+	_tour_text_lbl.add_theme_color_override("font_color", GlassTheme.SUN_INK_PRIMARY)
 	tb_v.add_child(_tour_text_lbl)
-	_tour_next_btn = _make_btn("Next ▸", Color("#C85A32"), Color("#FFFFFF"), 72, 24)
-	_tour_next_btn.custom_minimum_size = Vector2(148, 72)
-	_tour_next_btn.pressed.connect(func() -> void:
+
+	_tour_next_btn = GlassTheme.make_glass_button("Try it", -1, GlassTheme.ACCENT_P1, Color("#FFFFFF"), 60, 21, GlassTheme.RADIUS_PILL, 600, 18)
+	(_tour_next_btn["button"] as Button).custom_minimum_size = Vector2(126, 60)
+	(_tour_next_btn["button"] as Button).size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	(_tour_next_btn["button"] as Button).pressed.connect(func() -> void:
 		if tut_director.beat_mode == TutorialDirector.BeatMode.WATCH:
 			tut_director.skip_watch_to_try()
 		else:
 			tut_director.advance_beat()
 	)
-	tb_h.add_child(_tour_next_btn)
+	tb_h.add_child(_tour_next_btn["button"])
 
-	# Bottom Boot & Shovel Token Tray + Thumb Buttons
+	# Bottom slender glass dock
 	var bottom_wrap := VBoxContainer.new()
 	bottom_wrap.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	bottom_wrap.offset_left = 22
-	bottom_wrap.offset_right = -22
-	bottom_wrap.offset_top = -236
-	bottom_wrap.offset_bottom = -32
+	bottom_wrap.offset_left = 26
+	bottom_wrap.offset_right = -26
+	bottom_wrap.offset_top = -196
+	bottom_wrap.offset_bottom = -38
 	bottom_wrap.add_theme_constant_override("separation", 12)
 	_hud_panel.add_child(bottom_wrap)
 
-	# Token tray card
-	var tray := PanelContainer.new()
-	tray.add_theme_stylebox_override("panel", _make_card_style(Color(0.98, 0.95, 0.89, 0.92), Color("#3A2E26"), 20))
-	bottom_wrap.add_child(tray)
+	# Centered resource dot pill (rounded step circles + edit diamonds)
+	var tray_center := CenterContainer.new()
+	bottom_wrap.add_child(tray_center)
+	var tray_d: Dictionary = GlassTheme.make_glass_panel(GlassTheme.SUN_GLASS_LIGHT, GlassTheme.RADIUS_PILL, 22, 10)
+	tray_center.add_child(tray_d["panel"])
 	var tray_h := HBoxContainer.new()
 	tray_h.alignment = BoxContainer.ALIGNMENT_CENTER
-	tray_h.add_theme_constant_override("separation", 18)
-	tray.add_child(tray_h)
+	tray_h.add_theme_constant_override("separation", 10)
+	(tray_d["content"] as MarginContainer).add_child(tray_h)
 
-	var boots_lbl := Label.new()
-	boots_lbl.text = "Steps"
-	boots_lbl.add_theme_font_size_override("font_size", 22)
-	boots_lbl.add_theme_color_override("font_color", Color("#5B4C3D"))
-	tray_h.add_child(boots_lbl)
+	var st_ic := MinimalIcon.new()
+	st_ic.setup(MinimalIcon.Kind.STEP, GlassTheme.SUN_INK_SECONDARY, 20.0, 2.4)
+	tray_h.add_child(st_ic)
+	_register_adaptive(tray_d["mat"], null, st_ic, false)
+
 	_boot_pips.clear()
 	for _bi: int in range(6):
-		var pr := ColorRect.new()
-		pr.custom_minimum_size = Vector2(28, 22)
-		pr.color = Color("#5F8D3E")
+		var pr := Panel.new()
+		pr.custom_minimum_size = Vector2(18, 18)
+		pr.add_theme_stylebox_override("panel", _make_pip_style(Color("#5A8E3E"), 999))
 		tray_h.add_child(pr)
 		_boot_pips.append(pr)
 
-	var sp := Control.new()
-	sp.custom_minimum_size = Vector2(18, 1)
-	tray_h.add_child(sp)
+	var divider := ColorRect.new()
+	divider.custom_minimum_size = Vector2(1, 20)
+	divider.color = Color(0.3, 0.25, 0.2, 0.22)
+	tray_h.add_child(divider)
 
-	var sh_lbl := Label.new()
-	sh_lbl.text = "Edits"
-	sh_lbl.add_theme_font_size_override("font_size", 22)
-	sh_lbl.add_theme_color_override("font_color", Color("#5B4C3D"))
-	tray_h.add_child(sh_lbl)
+	var ed_ic := MinimalIcon.new()
+	ed_ic.setup(MinimalIcon.Kind.DIG, GlassTheme.SUN_INK_SECONDARY, 20.0, 2.4)
+	tray_h.add_child(ed_ic)
+
 	_shovel_pips.clear()
 	for _si: int in range(3):
-		var sr := ColorRect.new()
-		sr.custom_minimum_size = Vector2(30, 26)
-		sr.color = Color("#C85A32")
+		var sr := Panel.new()
+		sr.custom_minimum_size = Vector2(20, 20)
+		sr.add_theme_stylebox_override("panel", _make_pip_style(Color("#C85A32"), 6))
 		tray_h.add_child(sr)
 		_shovel_pips.append(sr)
 
-	# Planning button bar
+	# Planning capsule bar
 	_bottom_plan_row = HBoxContainer.new()
-	_bottom_plan_row.add_theme_constant_override("separation", 12)
+	_bottom_plan_row.add_theme_constant_override("separation", 10)
 	bottom_wrap.add_child(_bottom_plan_row)
 
-	var undo_btn: Button = _make_btn("↺ Undo", Color("#FBF5E8"), Color("#2D241E"), 102, 28)
-	undo_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	undo_btn.pressed.connect(_on_undo)
-	_bottom_plan_row.add_child(undo_btn)
+	var undo_d: Dictionary = GlassTheme.make_glass_button("Undo", MinimalIcon.Kind.UNDO, GlassTheme.SUN_GLASS_LIGHT, GlassTheme.SUN_INK_PRIMARY, 84, 24, GlassTheme.RADIUS_PILL, 600)
+	(undo_d["button"] as Button).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	(undo_d["button"] as Button).pressed.connect(_on_undo)
+	_bottom_plan_row.add_child(undo_d["button"])
+	_register_adaptive(undo_d["mat"], undo_d["label"], undo_d["icon"], false)
 
-	var peek_btn: Button = _make_btn("Peek!", Color("#E5F1F8"), Color("#1E5573"), 102, 28)
-	peek_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	peek_btn.pressed.connect(_on_toggle_preview)
-	_bottom_plan_row.add_child(peek_btn)
+	var peek_d: Dictionary = GlassTheme.make_glass_button("Preview", MinimalIcon.Kind.PREVIEW, Color(0.84, 0.92, 0.96, 0.68), Color("#1A4F6B"), 84, 24, GlassTheme.RADIUS_PILL, 600)
+	(peek_d["button"] as Button).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	(peek_d["button"] as Button).pressed.connect(_on_toggle_preview)
+	_bottom_plan_row.add_child(peek_d["button"])
 
-	_nudge_btn = _make_btn("Go! ▸", Color("#C85A32"), Color("#FFFFFF"), 102, 32)
-	_nudge_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_nudge_btn.pressed.connect(_on_confirm)
-	_bottom_plan_row.add_child(_nudge_btn)
+	var go_d: Dictionary = GlassTheme.make_glass_button("Confirm", MinimalIcon.Kind.CHECK, GlassTheme.ACCENT_P1, Color("#FFFFFF"), 84, 25, GlassTheme.RADIUS_PILL, 600)
+	(go_d["button"] as Button).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	(go_d["button"] as Button).pressed.connect(_on_confirm)
+	_nudge_lbl = go_d["label"]
+	_bottom_plan_row.add_child(go_d["button"])
 
-	# Playback control bar (always visible during resolution!)
+	# Playback capsule bar
 	_bottom_play_row = HBoxContainer.new()
-	_bottom_play_row.add_theme_constant_override("separation", 12)
+	_bottom_play_row.add_theme_constant_override("separation", 10)
 	_bottom_play_row.visible = false
 	bottom_wrap.add_child(_bottom_play_row)
 
-	_event_chip_lbl = Label.new()
-	_event_chip_lbl.text = "Monsoon rolling in..."
-	_event_chip_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_event_chip_lbl.add_theme_font_size_override("font_size", 28)
-	_event_chip_lbl.add_theme_color_override("font_color", Color("#2D241E"))
-	var chip_box := PanelContainer.new()
+	var chip_d: Dictionary = GlassTheme.make_glass_panel(GlassTheme.SUN_GLASS_CARD, GlassTheme.RADIUS_PILL, 24, 14)
+	var chip_box: PanelContainer = chip_d["panel"]
 	chip_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	chip_box.add_theme_stylebox_override("panel", _make_card_style(Color(0.98, 0.95, 0.89, 0.94), Color("#3A2E26"), 20))
-	chip_box.add_child(_event_chip_lbl)
+	_event_chip_lbl = Label.new()
+	_event_chip_lbl.text = "Resolving"
+	_event_chip_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_event_chip_lbl.add_theme_font_override("font", GlassTheme.ui_font(600))
+	_event_chip_lbl.add_theme_font_size_override("font_size", 24)
+	_event_chip_lbl.add_theme_color_override("font_color", GlassTheme.SUN_INK_PRIMARY)
+	(chip_d["content"] as MarginContainer).add_child(_event_chip_lbl)
 	_bottom_play_row.add_child(chip_box)
+	_register_adaptive(chip_d["mat"], _event_chip_lbl, null, true)
 
-	_speed_btn = _make_btn("1×", Color("#E6DCC6"), Color("#2D241E"), 96, 30)
-	_speed_btn.custom_minimum_size = Vector2(128, 96)
-	_speed_btn.pressed.connect(_on_toggle_speed)
-	_bottom_play_row.add_child(_speed_btn)
+	var spd_d: Dictionary = GlassTheme.make_glass_button("1×", -1, GlassTheme.SUN_GLASS_LIGHT, GlassTheme.SUN_INK_PRIMARY, 82, 24, GlassTheme.RADIUS_PILL, 600, 16)
+	(spd_d["button"] as Button).custom_minimum_size = Vector2(106, 82)
+	(spd_d["button"] as Button).pressed.connect(_on_toggle_speed)
+	_speed_lbl = spd_d["label"]
+	_bottom_play_row.add_child(spd_d["button"])
+	_register_adaptive(spd_d["mat"], spd_d["label"], null, false)
 
-	var skip_btn: Button = _make_btn("Skip ▸▸", Color("#4A3F7A"), Color("#FFFFFF"), 96, 28)
-	skip_btn.custom_minimum_size = Vector2(180, 96)
-	skip_btn.pressed.connect(func() -> void: director.skip_to_end())
-	_bottom_play_row.add_child(skip_btn)
+	var skip_d: Dictionary = GlassTheme.make_glass_button("Skip", MinimalIcon.Kind.SKIP, GlassTheme.ACCENT_P2, Color("#FFFFFF"), 82, 24, GlassTheme.RADIUS_PILL, 600, 20)
+	(skip_d["button"] as Button).custom_minimum_size = Vector2(150, 82)
+	(skip_d["button"] as Button).pressed.connect(func() -> void: director.skip_to_end())
+	_bottom_play_row.add_child(skip_d["button"])
 
-	# Floating clay Dig/Raise bubble anchored over tapped 3D block!
+	# Floating glassy action bubble over tapped adjacent soil block
 	_action_bubble = WorldActionBubble.new()
 	_action_bubble.step_pressed.connect(_on_bubble_step)
 	_action_bubble.dig_pressed.connect(_on_bubble_dig)
@@ -651,37 +770,46 @@ func _build_hud() -> void:
 
 
 func _build_handover() -> void:
-	_handover_panel = ColorRect.new()
-	_handover_panel.color = Color("#EFE6D2")
+	_handover_panel = Control.new()
 	_handover_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_ui_layer.add_child(_handover_panel)
 
+	_handover_veil = ColorRect.new()
+	_handover_veil.color = Color("#EAE3D7")
+	_handover_veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_handover_panel.add_child(_handover_veil)
+
+	var hc := CenterContainer.new()
+	hc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_handover_panel.add_child(hc)
+	var card_d: Dictionary = GlassTheme.make_glass_panel(GlassTheme.SUN_GLASS_CARD, GlassTheme.RADIUS_SHEET, 44, 40)
+	var card: PanelContainer = card_d["panel"]
+	card.custom_minimum_size = Vector2(680, 0)
+	hc.add_child(card)
+
 	var v := VBoxContainer.new()
-	v.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	v.offset_left = -360
-	v.offset_right = 360
-	v.offset_top = -220
-	v.offset_bottom = 220
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
-	v.add_theme_constant_override("separation", 28)
-	_handover_panel.add_child(v)
+	v.add_theme_constant_override("separation", 22)
+	(card_d["content"] as MarginContainer).add_child(v)
 
 	_handover_title_lbl = Label.new()
-	_handover_title_lbl.text = "Swap!"
+	_handover_title_lbl.text = "Player 2"
 	_handover_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_handover_title_lbl.add_theme_font_override("font", GlassTheme.display_font(600, 60.0))
 	_handover_title_lbl.add_theme_font_size_override("font_size", 52)
-	_handover_title_lbl.add_theme_color_override("font_color", Color("#2D241E"))
+	_handover_title_lbl.add_theme_color_override("font_color", GlassTheme.SUN_INK_PRIMARY)
 	v.add_child(_handover_title_lbl)
 
 	var sub := Label.new()
-	sub.text = "Moves stay secret behind the clouds"
+	sub.text = "Keep choices hidden"
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sub.add_theme_font_size_override("font_size", 26)
-	sub.add_theme_color_override("font_color", Color("#5B4C3D"))
+	sub.add_theme_font_override("font", GlassTheme.ui_font(400))
+	sub.add_theme_font_size_override("font_size", 24)
+	sub.add_theme_color_override("font_color", GlassTheme.SUN_INK_SECONDARY)
 	v.add_child(sub)
 
-	_handover_btn = _make_btn("I'm Ready! ▸", Color("#4A3F7A"), Color("#FFFFFF"), 116, 36)
-	_handover_btn.pressed.connect(func() -> void:
+	_handover_btn_dict = GlassTheme.make_glass_button("Ready", MinimalIcon.Kind.PLAY, GlassTheme.ACCENT_P2, Color("#FFFFFF"), 92, 28, GlassTheme.RADIUS_PILL, 600)
+	(_handover_btn_dict["button"] as Button).pressed.connect(func() -> void:
 		if Time.get_ticks_msec() * 0.001 < _handover_ready_at:
 			return
 		_tap_sfx()
@@ -691,63 +819,213 @@ func _build_handover() -> void:
 		_refresh_hud()
 		_refresh_overlays()
 	)
-	v.add_child(_handover_btn)
+	v.add_child(_handover_btn_dict["button"])
 
 
 func _build_result() -> void:
-	_result_panel = PanelContainer.new()
-	_result_panel.add_theme_stylebox_override("panel", _make_card_style(Color(0.98, 0.95, 0.88, 0.94)))
-	_result_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	_result_panel.offset_left = -380
-	_result_panel.offset_right = 380
-	_result_panel.offset_top = -280
-	_result_panel.offset_bottom = 280
+	_result_panel = CenterContainer.new()
+	_result_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_ui_layer.add_child(_result_panel)
+	var res_d: Dictionary = GlassTheme.make_glass_panel(GlassTheme.SUN_GLASS_CARD, GlassTheme.RADIUS_SHEET, 42, 38)
+	var r_card: PanelContainer = res_d["panel"]
+	r_card.custom_minimum_size = Vector2(680, 0)
+	_result_panel.add_child(r_card)
 
 	var v := VBoxContainer.new()
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
-	v.add_theme_constant_override("separation", 24)
-	_result_panel.add_child(v)
+	v.add_theme_constant_override("separation", 20)
+	(res_d["content"] as MarginContainer).add_child(v)
 
 	_result_title_lbl = Label.new()
 	_result_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_result_title_lbl.add_theme_font_size_override("font_size", 48)
-	_result_title_lbl.add_theme_color_override("font_color", Color("#2D241E"))
+	_result_title_lbl.add_theme_font_override("font", GlassTheme.display_font(600, 60.0))
+	_result_title_lbl.add_theme_font_size_override("font_size", 46)
+	_result_title_lbl.add_theme_color_override("font_color", GlassTheme.SUN_INK_PRIMARY)
 	v.add_child(_result_title_lbl)
 
 	_result_score_lbl = Label.new()
 	_result_score_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_result_score_lbl.add_theme_font_override("font", GlassTheme.display_font(500, 36.0, 0, true))
 	_result_score_lbl.add_theme_font_size_override("font_size", 36)
-	_result_score_lbl.add_theme_color_override("font_color", Color("#5B4C3D"))
+	_result_score_lbl.add_theme_color_override("font_color", GlassTheme.SUN_INK_SECONDARY)
 	v.add_child(_result_score_lbl)
 
-	var again: Button = _make_btn("Play Again", Color("#C85A32"), Color("#FFFFFF"), 98, 32)
-	again.pressed.connect(func() -> void: _tap_sfx(); _open_setup("solo" if controller.mode == PlanController.MODE_SOLO_AI else "pnp"))
-	v.add_child(again)
+	var again_d: Dictionary = GlassTheme.make_glass_button("Play Again", MinimalIcon.Kind.PLAY, GlassTheme.ACCENT_P1, Color("#FFFFFF"), 86, 26, GlassTheme.RADIUS_PILL, 600)
+	(again_d["button"] as Button).pressed.connect(func() -> void: _tap_sfx(); _open_setup("solo" if controller.mode == PlanController.MODE_SOLO_AI else "pnp"))
+	v.add_child(again_d["button"])
 
-	var home: Button = _make_btn("Main Menu", Color("#FBF5E8"), Color("#2D241E"), 92, 30)
-	home.pressed.connect(func() -> void: _tap_sfx(); _show_title())
-	v.add_child(home)
+	var home_d: Dictionary = GlassTheme.make_glass_button("Title", MinimalIcon.Kind.HOME, Color(1.0, 1.0, 1.0, 0.44), GlassTheme.SUN_INK_PRIMARY, 80, 24, GlassTheme.RADIUS_PILL, 500)
+	(home_d["button"] as Button).pressed.connect(func() -> void: _tap_sfx(); _show_title())
+	v.add_child(home_d["button"])
+
+
+func _build_settings_modal() -> void:
+	_settings_modal = Control.new()
+	_settings_modal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_settings_modal.visible = false
+	_ui_layer.add_child(_settings_modal)
+
+	var dim := ColorRect.new()
+	dim.color = Color(0.08, 0.09, 0.12, 0.30)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_settings_modal.add_child(dim)
+
+	var sc := CenterContainer.new()
+	sc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_settings_modal.add_child(sc)
+	var card_d: Dictionary = GlassTheme.make_glass_panel(GlassTheme.SUN_GLASS_CARD, GlassTheme.RADIUS_SHEET, 36, 32)
+	var card: PanelContainer = card_d["panel"]
+	card.custom_minimum_size = Vector2(760, 0)
+	sc.add_child(card)
+
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 20)
+	(card_d["content"] as MarginContainer).add_child(v)
+	_add_section_heading(v, "Settings")
+
+	v.add_child(_make_setting_toggle("Sound effects", "sfx_enabled"))
+	v.add_child(_make_setting_toggle("Rain ambience", "music_enabled"))
+	v.add_child(_make_setting_toggle("Hide screen on pause", "auto_mask_on_pause"))
+
+	var spd_row := HBoxContainer.new()
+	spd_row.add_theme_constant_override("separation", 14)
+	v.add_child(spd_row)
+	var sl := Label.new()
+	sl.text = "Playback speed"
+	sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sl.add_theme_font_override("font", GlassTheme.ui_font(500))
+	sl.add_theme_font_size_override("font_size", 24)
+	sl.add_theme_color_override("font_color", GlassTheme.SUN_INK_PRIMARY)
+	spd_row.add_child(sl)
+	var spd_b: Dictionary = GlassTheme.make_glass_button("2×" if int(save_manager.get_setting("anim_speed", 1)) >= 2 else "1×", -1, Color(1.0, 1.0, 1.0, 0.56), GlassTheme.SUN_INK_PRIMARY, 58, 22, GlassTheme.RADIUS_PILL, 600, 22)
+	(spd_b["button"] as Button).custom_minimum_size = Vector2(118, 58)
+	(spd_b["button"] as Button).pressed.connect(func() -> void:
+		_on_toggle_speed()
+		(spd_b["label"] as Label).text = _speed_lbl.text
+	)
+	spd_row.add_child(spd_b["button"])
+
+	var close_d: Dictionary = GlassTheme.make_glass_button("Done", MinimalIcon.Kind.CHECK, GlassTheme.ACCENT_P1, Color("#FFFFFF"), 74, 24, GlassTheme.RADIUS_PILL, 600)
+	(close_d["button"] as Button).pressed.connect(func() -> void: _tap_sfx(); _settings_modal.visible = false)
+	v.add_child(close_d["button"])
+
+
+func _make_setting_toggle(label_txt: String, key: String) -> Control:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	var l := Label.new()
+	l.text = label_txt
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	l.add_theme_font_override("font", GlassTheme.ui_font(500))
+	l.add_theme_font_size_override("font_size", 24)
+	l.add_theme_color_override("font_color", GlassTheme.SUN_INK_PRIMARY)
+	row.add_child(l)
+	var on_val: bool = bool(save_manager.get_setting(key, true))
+	var bd: Dictionary = GlassTheme.make_glass_button("On" if on_val else "Off", -1, GlassTheme.ACCENT_STEP if on_val else Color(1.0, 1.0, 1.0, 0.44), Color("#FFFFFF") if on_val else GlassTheme.SUN_INK_PRIMARY, 56, 20, GlassTheme.RADIUS_PILL, 600, 20)
+	var btn: Button = bd["button"]
+	btn.custom_minimum_size = Vector2(118, 56)
+	btn.pressed.connect(func() -> void:
+		var nxt: bool = not bool(save_manager.get_setting(key, true))
+		save_manager.set_setting(key, nxt)
+		_apply_settings()
+		(bd["label"] as Label).text = "On" if nxt else "Off"
+		(bd["label"] as Label).add_theme_color_override("font_color", Color("#FFFFFF") if nxt else GlassTheme.SUN_INK_PRIMARY)
+		(bd["mat"] as ShaderMaterial).set_shader_parameter("glass_color", GlassTheme.ACCENT_STEP if nxt else Color(1.0, 1.0, 1.0, 0.44))
+		_tap_sfx()
+	)
+	row.add_child(btn)
+	return row
+
+
+func _open_settings() -> void:
+	_settings_modal.visible = true
+
+
+func _build_guide_modal() -> void:
+	_guide_modal = Control.new()
+	_guide_modal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_guide_modal.visible = false
+	_ui_layer.add_child(_guide_modal)
+
+	var dim := ColorRect.new()
+	dim.color = Color(0.08, 0.09, 0.12, 0.30)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_guide_modal.add_child(dim)
+
+	var gc := CenterContainer.new()
+	gc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_guide_modal.add_child(gc)
+	var card_d: Dictionary = GlassTheme.make_glass_panel(GlassTheme.SUN_GLASS_CARD, GlassTheme.RADIUS_SHEET, 36, 32)
+	var card: PanelContainer = card_d["panel"]
+	card.custom_minimum_size = Vector2(780, 0)
+	gc.add_child(card)
+
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 18)
+	(card_d["content"] as MarginContainer).add_child(v)
+	_add_section_heading(v, "Field Guide")
+
+	var rules: Array[Array] = [
+		[MinimalIcon.Kind.STEP, "Movement", "Up to 6 steps per round. Climb diff 1. Water 2+ blocks."],
+		[MinimalIcon.Kind.DIG, "Shape Earth", "3 Dig or Raise edits adjacent to your farmer."],
+		[MinimalIcon.Kind.CLOUD, "Water Flow", "Rain falls, then moves downhill from highest surface."],
+		[MinimalIcon.Kind.DIAMOND, "Crops", "1–2 water grows rice. 0 dries it. 3+ floods."],
+		[MinimalIcon.Kind.RAISE, "Bunds & Rivers", "Heavy flow erodes soil. Stressed walls break after 2 turns."],
+	]
+	for r: Array in rules:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 16)
+		var ic := MinimalIcon.new()
+		ic.setup(int(r[0]), GlassTheme.ACCENT_P1, 30.0, 2.5)
+		ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(ic)
+		var tv := VBoxContainer.new()
+		tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var rt := Label.new()
+		rt.text = str(r[1])
+		rt.add_theme_font_override("font", GlassTheme.ui_font(600))
+		rt.add_theme_font_size_override("font_size", 22)
+		rt.add_theme_color_override("font_color", GlassTheme.SUN_INK_PRIMARY)
+		tv.add_child(rt)
+		var rd := Label.new()
+		rd.text = str(r[2])
+		rd.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		rd.add_theme_font_override("font", GlassTheme.ui_font(400))
+		rd.add_theme_font_size_override("font_size", 19)
+		rd.add_theme_color_override("font_color", GlassTheme.SUN_INK_SECONDARY)
+		tv.add_child(rd)
+		row.add_child(tv)
+		v.add_child(row)
+
+	var close_d: Dictionary = GlassTheme.make_glass_button("Close", -1, GlassTheme.ACCENT_P2, Color("#FFFFFF"), 74, 24, GlassTheme.RADIUS_PILL, 600)
+	(close_d["button"] as Button).pressed.connect(func() -> void: _tap_sfx(); _guide_modal.visible = false)
+	v.add_child(close_d["button"])
 
 
 func _build_toast() -> void:
+	var td: Dictionary = GlassTheme.make_glass_panel(Color(0.12, 0.14, 0.18, 0.78), GlassTheme.RADIUS_PILL, 24, 10)
+	_toast_panel = td["panel"]
+	_toast_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_toast_panel.offset_left = -210
+	_toast_panel.offset_right = 210
+	_toast_panel.offset_top = -170
+	_toast_panel.offset_bottom = -112
+	_toast_panel.visible = false
+	_toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_toast_lbl = Label.new()
-	_toast_lbl.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	_toast_lbl.offset_left = -260
-	_toast_lbl.offset_right = 260
-	_toast_lbl.offset_top = -180
-	_toast_lbl.offset_bottom = -120
 	_toast_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_toast_lbl.add_theme_font_size_override("font_size", 30)
-	_toast_lbl.add_theme_color_override("font_color", Color("#FFFFFF"))
-	_toast_lbl.visible = false
-	_ui_layer.add_child(_toast_lbl)
+	_toast_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_toast_lbl.add_theme_font_override("font", GlassTheme.ui_font(600))
+	_toast_lbl.add_theme_font_size_override("font_size", 22)
+	_toast_lbl.add_theme_color_override("font_color", Color("#F8FAFC"))
+	(td["content"] as MarginContainer).add_child(_toast_lbl)
+	_ui_layer.add_child(_toast_panel)
 
 
 func _show_toast(msg: String) -> void:
 	_toast_lbl.text = msg
-	_toast_lbl.visible = true
-	_toast_timer = 1.15
+	_toast_panel.visible = true
+	_toast_timer = 1.25
 
 
 func _show_screen(target: Control) -> void:
@@ -760,6 +1038,7 @@ func _show_title() -> void:
 	tut_director.stop_tour()
 	diorama.path_overlay.clear_all()
 	diorama.water_layer.clear_rain_forecast()
+	diorama.hide_preview_ghost()
 	diorama.diorama_camera.auto_turntable = true
 	diorama.diorama_camera.input_enabled = false
 	diorama.set_storm_intensity(0.0)
@@ -779,9 +1058,9 @@ func _start_tutorial_by_path(path: String) -> void:
 			tut_director.start_tour(beats, controller.state, diorama, tut_hand)
 		else:
 			_tour_banner.visible = true
-			_tour_badge_lbl.text = str(controller.tutorial_meta.get("rule_tag", "LESSON"))
+			_tour_badge_lbl.text = str(controller.tutorial_meta.get("rule_tag", "LESSON")).to_upper()
 			_tour_text_lbl.text = str(controller.tutorial_meta.get("hint_text", ""))
-			_tour_next_btn.visible = false
+			(_tour_next_btn["button"] as Button).visible = false
 		_refresh_overlays()
 
 
@@ -789,11 +1068,13 @@ func _enter_gameplay() -> void:
 	_selected_tile = -1
 	_active_cloud_idx = -1
 	_nudge_active = false
-	_nudge_btn.text = "Go! ▸"
+	if _nudge_lbl != null:
+		_nudge_lbl.text = "Confirm"
 	_tour_banner.visible = false
 	_preview_banner.visible = false
 	_bottom_plan_row.visible = true
 	_bottom_play_row.visible = false
+	diorama.hide_preview_ghost()
 	diorama.diorama_camera.auto_turntable = false
 	diorama.diorama_camera.input_enabled = true
 	diorama.diorama_camera.reset_to_home(true)
@@ -817,30 +1098,34 @@ func _refresh_hud() -> void:
 	if controller.state == null:
 		return
 	var s: GameState = controller.state
-	_p1_basket_lbl.text = "◇ %d/%d" % [s.harvests[0], balance.harvests_to_win]
-	_p2_basket_lbl.text = "○ %d/%d" % [s.harvests[1], balance.harvests_to_win]
+	_p1_basket_lbl.text = "%d / %d" % [s.harvests[0], balance.harvests_to_win]
+	_p2_basket_lbl.text = "%d / %d" % [s.harvests[1], balance.harvests_to_win]
 	var max_r: int = controller.tutorial_max_rounds if controller.mode == PlanController.MODE_TUTORIAL else balance.max_rounds
-	_round_pill_lbl.text = "R %d/%d" % [s.round_index, max_r]
+	_round_pill_lbl.text = "R%d/%d" % [s.round_index, max_r]
 
 	var snap: Dictionary = controller.get_draft_snapshot()
 	var s_left: int = int(snap["steps_left"])
 	var a_left: int = int(snap["acts_left"])
 	for i: int in range(_boot_pips.size()):
 		_boot_pips[i].visible = (i < int(snap["max_steps"]))
-		_boot_pips[i].color = Color("#5F8D3E") if i < s_left else Color("#CFC4AE")
+		_boot_pips[i].add_theme_stylebox_override("panel", _make_pip_style(Color("#5A8E3E") if i < s_left else Color(0.55, 0.50, 0.44, 0.28), 999))
+	var ed_col: Color = Color("#C85A32") if controller.current_player == SimTypes.PlayerId.P1 else Color("#4A3F7A")
 	for i: int in range(_shovel_pips.size()):
 		_shovel_pips[i].visible = (i < int(snap["max_acts"]))
-		_shovel_pips[i].color = (Color("#C85A32") if controller.current_player == SimTypes.PlayerId.P1 else Color("#4A3F7A")) if i < a_left else Color("#CFC4AE")
+		_shovel_pips[i].add_theme_stylebox_override("panel", _make_pip_style(ed_col if i < a_left else Color(0.55, 0.50, 0.44, 0.28), 6))
 
 	for ci: int in range(_cloud_btns.size()):
+		var cd: Dictionary = _cloud_btns[ci]
+		var cb: Button = cd["button"]
 		if ci < s.rain_queue.size():
 			var tot: int = 0
 			for dr: Dictionary in s.rain_queue[ci].drops:
 				tot += int(dr.get("amount", 0))
-			_cloud_btns[ci].text = "%s · %d" % [["Now", "Next", "Soon"][ci], tot]
-			_cloud_btns[ci].visible = true
+			(cd["label"] as Label).text = "R%d · %d" % [s.round_index + ci, tot]
+			cb.visible = true
+			(cd["mat"] as ShaderMaterial).set_shader_parameter("glow_boost", 0.55 if _active_cloud_idx == ci else 0.0)
 		else:
-			_cloud_btns[ci].visible = false
+			cb.visible = false
 
 
 func _refresh_overlays() -> void:
@@ -878,7 +1163,8 @@ func _on_tile_tapped(tile_idx: int) -> void:
 	if director.is_playing() or controller.handover_active or controller.preview_active:
 		return
 	_nudge_active = false
-	_nudge_btn.text = "Go! ▸"
+	if _nudge_lbl != null:
+		_nudge_lbl.text = "Confirm"
 
 	var resp: Dictionary = controller.try_tap_tile(tile_idx)
 	match str(resp["result"]):
@@ -905,13 +1191,13 @@ func _on_tile_tapped(tile_idx: int) -> void:
 			diorama.get_farmer(controller.current_player).set_anim(FarmerAvatar3D.AnimState.DISAPPOINTED, 0.42)
 			var r_key: String = str(resp.get("reason", ""))
 			if r_key == "rock":
-				_show_toast("⛰ Solid rock!")
+				_show_toast("Solid rock")
 			elif r_key == "deep_water":
-				_show_toast("≈ Too deep!")
+				_show_toast("Too deep")
 			elif r_key == "too_steep":
-				_show_toast("▲ Too steep!")
+				_show_toast("Too steep")
 			elif r_key == "out_of_steps":
-				_show_toast("Out of steps!")
+				_show_toast("No steps left")
 		"self":
 			_selected_tile = -1
 			_action_bubble.hide_bubble()
@@ -974,6 +1260,7 @@ func _on_toggle_preview() -> void:
 	if controller.preview_active:
 		controller.close_preview()
 		_preview_banner.visible = false
+		diorama.hide_preview_ghost()
 		diorama.sync_state(controller.state, true)
 		_refresh_overlays()
 	else:
@@ -983,6 +1270,8 @@ func _on_toggle_preview() -> void:
 			_preview_banner.visible = true
 			diorama.path_overlay.clear_all()
 			diorama.sync_state(pr.state, false)
+			var dest_pos: int = pr.state.get_farmer_pos(controller.current_player)
+			diorama.show_preview_ghost(pr.state, controller.current_player, dest_pos)
 
 
 func _toggle_cloud_forecast(idx: int) -> void:
@@ -993,20 +1282,21 @@ func _toggle_cloud_forecast(idx: int) -> void:
 	elif controller.state != null and idx < controller.state.rain_queue.size():
 		_active_cloud_idx = idx
 		diorama.water_layer.show_rain_forecast(controller.state, controller.state.rain_queue[idx])
+	_refresh_hud()
 
 
 func _on_confirm() -> void:
 	if director.is_playing():
 		return
-	# Friendly non-blocking nudge if shovels left and reachable soil remains (zero soft-lock!).
 	if not _nudge_active and controller.mode != PlanController.MODE_TUTORIAL and controller.has_unused_reachable_actions():
 		_nudge_active = true
-		_nudge_btn.text = "Go Anyway?"
-		_show_toast("Edits left — tap again to go!")
+		_nudge_lbl.text = "Confirm?"
+		_show_toast("Edits left · Tap again")
 		return
 	_nudge_active = false
-	_nudge_btn.text = "Go! ▸"
+	_nudge_lbl.text = "Confirm"
 	_action_bubble.hide_bubble()
+	diorama.hide_preview_ghost()
 	_selected_tile = -1
 	tut_director.notify_user_action("CONFIRM")
 
@@ -1019,7 +1309,7 @@ func _on_confirm() -> void:
 			_ai_pending_p1 = out["p1_plan"]
 			_bottom_plan_row.visible = false
 			_bottom_play_row.visible = true
-			_event_chip_lbl.text = "Rival thinking..."
+			_event_chip_lbl.text = "Opponent planning"
 			_start_ai_task()
 		"resolve":
 			_run_resolution(out["p1_plan"], out["p2_plan"])
@@ -1027,11 +1317,11 @@ func _on_confirm() -> void:
 
 func _raise_handover() -> void:
 	diorama.diorama_camera.input_enabled = false
-	# Recommended default #2: reset camera yaw neutrally behind opaque handover curtain!
 	diorama.diorama_camera.reset_to_home(true)
 	var is_p2: bool = (controller.handover_target_player == SimTypes.PlayerId.P2)
-	_handover_title_lbl.text = "Pass to Indigo ○" if is_p2 else "Pass to Terracotta ◇"
-	_handover_btn.text = "I am Player 2 ▸" if is_p2 else "I am Player 1 ▸"
+	_handover_title_lbl.text = "Player 2" if is_p2 else "Player 1"
+	_handover_veil.color = Color("#E6E3EF") if is_p2 else Color("#EFE5DE")
+	(_handover_btn_dict["mat"] as ShaderMaterial).set_shader_parameter("glass_color", GlassTheme.ACCENT_P2 if is_p2 else GlassTheme.ACCENT_P1)
 	_handover_ready_at = Time.get_ticks_msec() * 0.001 + 0.35
 	_show_screen(_handover_panel)
 
@@ -1072,7 +1362,7 @@ func _on_harvest_popped(player: int, _count: int) -> void:
 	var box: PanelContainer = _p1_basket_box if player == SimTypes.PlayerId.P1 else _p2_basket_box
 	box.pivot_offset = box.size * 0.5
 	var tw: Tween = create_tween()
-	tw.tween_property(box, "scale", Vector2(1.28, 1.28), 0.14).set_trans(Tween.TRANS_BACK)
+	tw.tween_property(box, "scale", Vector2(1.20, 1.20), 0.14).set_trans(Tween.TRANS_BACK)
 	tw.tween_property(box, "scale", Vector2.ONE, 0.22)
 
 
@@ -1092,11 +1382,11 @@ func _on_playback_finished(res: RoundResult) -> void:
 			else:
 				save_manager.mark_tutorial_completed(controller.tutorial_id)
 			tut_director.stop_tour()
-			_result_title_lbl.text = "★ Great Job!"
-			_result_score_lbl.text = "Valley mastered!"
+			_result_title_lbl.text = "Complete"
+			_result_score_lbl.text = "Lesson cleared"
 			_show_screen(_result_panel)
 		"tutorial_retry":
-			_show_toast("Almost! Try again.")
+			_show_toast("Try again")
 			_start_tutorial_by_path(controller.tutorial_path)
 		_:
 			_refresh_hud()
@@ -1107,16 +1397,16 @@ func _show_result() -> void:
 	save_manager.clear_active_match()
 	var s: GameState = controller.state
 	if s.winner == SimTypes.PlayerId.P1:
-		_result_title_lbl.text = "◇ Terracotta Wins!"
+		_result_title_lbl.text = "Terracotta wins"
 		diorama.farmer_p1.set_anim(FarmerAvatar3D.AnimState.CELEBRATE)
 		diorama.farmer_p2.set_anim(FarmerAvatar3D.AnimState.DISAPPOINTED)
 	elif s.winner == SimTypes.PlayerId.P2:
-		_result_title_lbl.text = "○ Indigo Wins!"
+		_result_title_lbl.text = "Indigo wins"
 		diorama.farmer_p2.set_anim(FarmerAvatar3D.AnimState.CELEBRATE)
 		diorama.farmer_p1.set_anim(FarmerAvatar3D.AnimState.DISAPPOINTED)
 	else:
-		_result_title_lbl.text = "Shared Harvest!"
-	_result_score_lbl.text = "◇ %d  —  %d ○" % [s.harvests[0], s.harvests[1]]
+		_result_title_lbl.text = "Draw"
+	_result_score_lbl.text = "%d  –  %d" % [s.harvests[0], s.harvests[1]]
 	_show_screen(_result_panel)
 
 
@@ -1125,7 +1415,8 @@ func _on_toggle_speed() -> void:
 	var cur: int = 2 if director.speed_mult >= 1.5 else 1
 	var nxt: int = 1 if cur == 2 else 2
 	director.set_speed(float(nxt))
-	_speed_btn.text = "%d×" % nxt
+	if _speed_lbl != null:
+		_speed_lbl.text = "%d×" % nxt
 	save_manager.set_setting("anim_speed", nxt)
 
 
@@ -1133,8 +1424,8 @@ func _on_tour_beat_updated(badge: String, caption: String, mode_lbl: String, can
 	_tour_banner.visible = true
 	_tour_badge_lbl.text = "%s · %s" % [badge, mode_lbl]
 	_tour_text_lbl.text = caption
-	_tour_next_btn.visible = true
-	_tour_next_btn.text = "Try It!" if mode_lbl == "WATCH" else ("Next ▸" if can_next else "Replay")
+	(_tour_next_btn["button"] as Button).visible = true
+	(_tour_next_btn["label"] as Label).text = "Try it" if mode_lbl == "WATCH" else ("Next" if can_next else "Replay")
 	_refresh_overlays()
 
 
@@ -1169,7 +1460,7 @@ func _process(delta: float) -> void:
 	if _toast_timer > 0.0:
 		_toast_timer -= delta
 		if _toast_timer <= 0.0:
-			_toast_lbl.visible = false
+			_toast_panel.visible = false
 
 	if _ai_task_id >= 0:
 		_ai_mutex.lock()

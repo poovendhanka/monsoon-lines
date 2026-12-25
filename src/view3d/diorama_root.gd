@@ -1,28 +1,32 @@
 class_name DioramaRoot
 extends Node3D
-## Root 3D diorama world owning lighting (golden sun -> dark monsoon clouds),
-## plinth base, rain curtain, camera, terrain, water, crops, path overlay, and farmers.
+## Root 3D diorama world owning studio gradient sky + lighting (golden sun -> storm),
+## brass-clasped carved teak plinth, VillageBorder3D, rain curtain, camera, terrain,
+## water, crops, path overlay, farmers, and optional preview ghost farmer.
 
-const PALM_SWAY_SHADER: Shader = preload("res://src/view3d/shaders/palm_sway.gdshader")
+const SKY_SHADER: Shader = preload("res://src/view3d/shaders/sky_gradient.gdshader")
 
 var diorama_camera: DioramaCamera = null
 var terrain: TerrainGrid3D = null
 var water_layer: WaterLayer3D = null
 var crops: CropVisuals3D = null
 var path_overlay: PathOverlay3D = null
+var village: VillageBorder3D = null
 var farmer_p1: FarmerAvatar3D = null
 var farmer_p2: FarmerAvatar3D = null
+var ghost_farmer: FarmerAvatar3D = null
 
 var _sun: DirectionalLight3D = null
 var _world_env: WorldEnvironment = null
 var _env: Environment = null
+var _sky_mat: ShaderMaterial = null
 var _rain_particles: CPUParticles3D = null
 var _plinth_root: Node3D = null
-var _palm_mats: Array[ShaderMaterial] = []
 
 var _storm_cur: float = 0.0
 var _storm_target: float = 0.0
 var _last_state: GameState = null
+var storm_changed_cb: Callable = Callable()
 
 
 func _ready() -> void:
@@ -59,6 +63,13 @@ func _ready() -> void:
 	farmer_p2.setup(SimTypes.PlayerId.P2)
 	add_child(farmer_p2)
 
+	ghost_farmer = FarmerAvatar3D.new()
+	ghost_farmer.name = "GhostFarmer"
+	ghost_farmer.setup(SimTypes.PlayerId.P1)
+	ghost_farmer.set_ghost(true)
+	ghost_farmer.visible = false
+	add_child(ghost_farmer)
+
 	_setup_rain_particles()
 	_apply_lighting(0.0)
 
@@ -66,27 +77,31 @@ func _ready() -> void:
 func _setup_environment() -> void:
 	_world_env = WorldEnvironment.new()
 	_env = Environment.new()
-	_env.background_mode = Environment.BG_COLOR
-	_env.background_color = Color("#BDD8E8")
+	_sky_mat = ShaderMaterial.new()
+	_sky_mat.shader = SKY_SHADER
+	var sky := Sky.new()
+	sky.sky_material = _sky_mat
+	_env.background_mode = Environment.BG_SKY
+	_env.sky = sky
 	_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	_env.ambient_light_color = Color("#FFE7C4")
-	_env.ambient_light_energy = 0.28
+	_env.ambient_light_color = Color("#FFE8C8")
+	_env.ambient_light_energy = 0.34
 	_env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
 	_env.fog_enabled = true
-	_env.fog_light_color = Color("#BDD8E8")
-	_env.fog_density = 0.008
+	_env.fog_light_color = Color("#DFD9CE")
+	_env.fog_density = 0.0065
 	_world_env.environment = _env
 	add_child(_world_env)
 
 	_sun = DirectionalLight3D.new()
 	_sun.position = Vector3(6.0, 12.0, 7.0)
-	_sun.rotation_degrees = Vector3(-50.0, 34.0, 0.0)
-	_sun.light_color = Color("#FFE4B8")
-	_sun.light_energy = 0.68
+	_sun.rotation_degrees = Vector3(-48.0, 32.0, 0.0)
+	_sun.light_color = Color("#FFE4BA")
+	_sun.light_energy = 0.72
 	_sun.shadow_enabled = true
-	_sun.shadow_blur = 1.4
+	_sun.shadow_blur = 1.6
 	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
-	_sun.directional_shadow_max_distance = 36.0
+	_sun.directional_shadow_max_distance = 38.0
 	add_child(_sun)
 
 
@@ -95,97 +110,77 @@ func _setup_plinth_and_frame() -> void:
 	_plinth_root.name = "DioramaPlinth"
 	add_child(_plinth_root)
 
-	# Carved wooden/stone survey tray holding the entire 8×10 valley floating diorama!
+	# Carved dark teak survey tray with subtle brass corner clasps!
 	var rim := MeshInstance3D.new()
 	var rb := BoxMesh.new()
-	rb.size = Vector3(9.4, 0.42, 11.4)
+	rb.size = Vector3(9.55, 0.44, 11.55)
 	rim.mesh = rb
 	var wood_mat := StandardMaterial3D.new()
-	wood_mat.albedo_color = Color("#5A3E2E")
-	wood_mat.roughness = 0.90
+	wood_mat.albedo_color = Color("#4B3325")
+	wood_mat.roughness = 0.86
 	rim.material_override = wood_mat
-	rim.position = Vector3(0.0, DioramaMetrics.BASE_FLOOR_Y - 0.21, 0.0)
+	rim.position = Vector3(0.0, DioramaMetrics.BASE_FLOOR_Y - 0.22, 0.0)
 	_plinth_root.add_child(rim)
+
+	var inner_dirt := MeshInstance3D.new()
+	var db := BoxMesh.new()
+	db.size = Vector3(9.20, 0.16, 11.20)
+	inner_dirt.mesh = db
+	var dirt_mat := StandardMaterial3D.new()
+	dirt_mat.albedo_color = Color("#7A4B31")
+	dirt_mat.roughness = 0.92
+	inner_dirt.material_override = dirt_mat
+	inner_dirt.position = Vector3(0.0, DioramaMetrics.BASE_FLOOR_Y - 0.02, 0.0)
+	_plinth_root.add_child(inner_dirt)
+
+	var brass_mat := StandardMaterial3D.new()
+	brass_mat.albedo_color = Color("#C9A255")
+	brass_mat.metallic = 0.70
+	brass_mat.roughness = 0.34
+	var clasp_m := BoxMesh.new()
+	clasp_m.size = Vector3(0.42, 0.48, 0.42)
+	for cx: float in [-4.62, 4.62]:
+		for cz: float in [-5.62, 5.62]:
+			var cl := MeshInstance3D.new()
+			cl.mesh = clasp_m
+			cl.material_override = brass_mat
+			cl.position = Vector3(cx, DioramaMetrics.BASE_FLOOR_Y - 0.21, cz)
+			_plinth_root.add_child(cl)
 
 	var grass_apron := MeshInstance3D.new()
 	var gb := BoxMesh.new()
-	gb.size = Vector3(8.9, 0.14, 10.9)
+	gb.size = Vector3(9.0, 0.14, 11.0)
 	grass_apron.mesh = gb
 	var apron_mat := StandardMaterial3D.new()
-	apron_mat.albedo_color = Color("#749451")
+	apron_mat.albedo_color = Color("#6D8F4B")
 	apron_mat.roughness = 0.92
 	grass_apron.material_override = apron_mat
-	grass_apron.position = Vector3(0.0, DioramaMetrics.BASE_FLOOR_Y + 0.04, 0.0)
+	grass_apron.position = Vector3(0.0, DioramaMetrics.BASE_FLOOR_Y + 0.05, 0.0)
 	_plinth_root.add_child(grass_apron)
 
-	# Minimal tasteful corner palms on the plinth rim for the Vertical Slice horizon framing.
-	var palm_spots: Array[Vector3] = [
-		Vector3(-4.22, DioramaMetrics.BASE_FLOOR_Y + 0.10, 5.15),
-		Vector3(4.22, DioramaMetrics.BASE_FLOOR_Y + 0.10, 5.05),
-		Vector3(-4.22, DioramaMetrics.BASE_FLOOR_Y + 0.10, -5.15),
-		Vector3(4.22, DioramaMetrics.BASE_FLOOR_Y + 0.10, -5.05),
-	]
-	for pi: int in range(palm_spots.size()):
-		var palm := _make_stylized_palm(pi)
-		palm.position = palm_spots[pi]
-		_plinth_root.add_child(palm)
-
-
-func _make_stylized_palm(idx: int) -> Node3D:
-	var p := Node3D.new()
-	var trunk := MeshInstance3D.new()
-	var tc := CylinderMesh.new()
-	tc.top_radius = 0.08
-	tc.bottom_radius = 0.14
-	tc.height = 1.65
-	tc.radial_segments = 6
-	trunk.mesh = tc
-	var t_mat := StandardMaterial3D.new()
-	t_mat.albedo_color = Color("#7D5538")
-	trunk.material_override = t_mat
-	trunk.position = Vector3(0.0, 0.80, 0.0)
-	trunk.rotation_degrees = Vector3(0.0, float(idx * 45), 6.0)
-	p.add_child(trunk)
-
-	var frond_mat := ShaderMaterial.new()
-	frond_mat.shader = PALM_SWAY_SHADER
-	frond_mat.set_shader_parameter("albedo_color", Color("#4E8740"))
-	frond_mat.set_shader_parameter("sway_amount", 0.15)
-	_palm_mats.append(frond_mat)
-
-	var canopy := Node3D.new()
-	canopy.position = Vector3(0.08, 1.58, 0.0)
-	p.add_child(canopy)
-	var f_mesh := BoxMesh.new()
-	f_mesh.size = Vector3(0.95, 0.05, 0.24)
-	for fi: int in range(5):
-		var frond := MeshInstance3D.new()
-		frond.mesh = f_mesh
-		frond.material_override = frond_mat
-		var ang: float = float(fi) * 72.0 + float(idx * 25)
-		frond.rotation_degrees = Vector3(0.0, ang, -22.0)
-		frond.position = Vector3(cos(deg_to_rad(ang)) * 0.34, 0.0, -sin(deg_to_rad(ang)) * 0.34)
-		canopy.add_child(frond)
-	return p
+	village = VillageBorder3D.new()
+	village.name = "VillageBorder3D"
+	_plinth_root.add_child(village)
+	village.build_village(DioramaMetrics.BASE_FLOOR_Y)
 
 
 func _setup_rain_particles() -> void:
 	_rain_particles = CPUParticles3D.new()
 	_rain_particles.name = "MonsoonRain"
 	_rain_particles.position = Vector3(0.0, 7.6, 0.0)
-	_rain_particles.amount = 140
-	_rain_particles.lifetime = 0.85
+	_rain_particles.amount = 160
+	_rain_particles.lifetime = 0.80
 	_rain_particles.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-	_rain_particles.emission_box_extents = Vector3(4.5, 0.2, 5.5)
+	_rain_particles.emission_box_extents = Vector3(4.6, 0.2, 5.6)
 	_rain_particles.direction = Vector3(-0.18, -1.0, 0.08)
-	_rain_particles.spread = 4.0
-	_rain_particles.initial_velocity_min = 9.5
-	_rain_particles.initial_velocity_max = 12.0
-	_rain_particles.gravity = Vector3(0.0, -4.0, 0.0)
+	_rain_particles.spread = 3.5
+	_rain_particles.initial_velocity_min = 10.5
+	_rain_particles.initial_velocity_max = 13.0
+	_rain_particles.gravity = Vector3(0.0, -4.5, 0.0)
 	var drop := BoxMesh.new()
-	drop.size = Vector3(0.028, 0.42, 0.028)
+	drop.size = Vector3(0.022, 0.44, 0.022)
 	var r_mat := StandardMaterial3D.new()
-	r_mat.albedo_color = Color(0.75, 0.89, 0.98, 0.62)
+	r_mat.albedo_color = Color(0.78, 0.90, 0.99, 0.56)
 	r_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	r_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	drop.material = r_mat
@@ -200,6 +195,8 @@ func load_state(state: GameState, instant_farmers: bool = true) -> void:
 	terrain.build_from_state(state)
 	crops.build_from_state(state)
 	water_layer.build_from_state(state)
+	if ghost_farmer != null:
+		ghost_farmer.visible = false
 	_sync_farmers(state, instant_farmers)
 
 
@@ -210,6 +207,23 @@ func sync_state(state: GameState, instant: bool = false) -> void:
 	crops.sync_state(state)
 	water_layer.sync_state(state, instant)
 	_sync_farmers(state, instant)
+
+
+func show_preview_ghost(state: GameState, player: int, tile_idx: int) -> void:
+	if ghost_farmer == null or state == null or tile_idx < 0 or tile_idx >= state.get_size():
+		if ghost_farmer != null:
+			ghost_farmer.visible = false
+		return
+	if ghost_farmer.player_id != player:
+		ghost_farmer.setup(player)
+		ghost_farmer.set_ghost(true)
+	ghost_farmer.visible = true
+	ghost_farmer.position = DioramaMetrics.tile_center_pos(tile_idx, state)
+
+
+func hide_preview_ghost() -> void:
+	if ghost_farmer != null:
+		ghost_farmer.visible = false
 
 
 func sync_farmers_to_positions(state: GameState, p1_idx: int, p2_idx: int, walk_dur: float = 0.0) -> void:
@@ -253,22 +267,36 @@ func set_storm_intensity(target: float, instant: bool = false) -> void:
 		_apply_lighting(_storm_cur)
 
 
-func _apply_lighting(t: float) -> void:
-	var sun_sky := Color("#BDD8E8")
-	var storm_sky := Color("#2E3D50")
-	var sky_col: Color = sun_sky.lerp(storm_sky, t)
-	_env.background_color = sky_col
-	_env.fog_light_color = sky_col
-	_env.fog_density = lerpf(0.008, 0.020, t)
-	_env.ambient_light_color = Color("#FFE7C4").lerp(Color("#6A84A8"), t)
-	_env.ambient_light_energy = lerpf(0.32, 0.28, t)
+func get_storm_intensity() -> float:
+	return _storm_cur
 
-	_sun.light_color = Color("#FFE4B8").lerp(Color("#8FA9C7"), t)
-	_sun.light_energy = lerpf(0.68, 0.42, t)
+
+func _apply_lighting(t: float) -> void:
+	var z_col: Color = Color("#74ACCE").lerp(Color("#1A2636"), t)
+	var m_col: Color = Color("#BDD8E8").lerp(Color("#2D3F54"), t)
+	var h_col: Color = Color("#EFE3D0").lerp(Color("#3C5168"), t)
+	var n_col: Color = Color("#D7CBB8").lerp(Color("#253447"), t)
+
+	if _sky_mat != null:
+		_sky_mat.set_shader_parameter("zenith_color", z_col)
+		_sky_mat.set_shader_parameter("mid_color", m_col)
+		_sky_mat.set_shader_parameter("horizon_color", h_col)
+		_sky_mat.set_shader_parameter("nadir_color", n_col)
+		_sky_mat.set_shader_parameter("storm_intensity", t)
+
+	_env.fog_light_color = h_col
+	_env.fog_density = lerpf(0.0065, 0.017, t)
+	_env.ambient_light_color = Color("#FFE8C8").lerp(Color("#6A84A8"), t)
+	_env.ambient_light_energy = lerpf(0.34, 0.28, t)
+
+	_sun.light_color = Color("#FFE4BA").lerp(Color("#8FA9C7"), t)
+	_sun.light_energy = lerpf(0.72, 0.42, t)
 	_rain_particles.emitting = (t > 0.35)
 	water_layer.set_storm_intensity(t)
-	for pm: ShaderMaterial in _palm_mats:
-		pm.set_shader_parameter("storm_intensity", t)
+	if village != null:
+		village.set_storm_intensity(t)
+	if storm_changed_cb.is_valid():
+		storm_changed_cb.call(t)
 
 
 func _process(delta: float) -> void:

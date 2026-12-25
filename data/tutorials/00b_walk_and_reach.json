@@ -1,10 +1,10 @@
 {
   "id": "walk_and_reach",
   "order": 1,
-  "title": "Boots & Terraces",
-  "rule_tag": "Walk & Climb",
-  "subtitle": "Step across the shallow ford to reach your golden flag — deep water blocks boots!",
-  "hint_text": "Your boots climb gentle steps and cross shallow splashes, not deep ponds or tall cliffs!",
+  "title": "Movement & Reach",
+  "rule_tag": "Walk",
+  "subtitle": "Cross the shallow ford. Deep water blocks passage.",
+  "hint_text": "Climb one step at a time. Avoid water 2+ deep.",
   "highlight_tiles": [
     { "r": 4, "c": 5 }
   ],

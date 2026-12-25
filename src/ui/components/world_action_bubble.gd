@@ -1,7 +1,8 @@
 class_name WorldActionBubble
 extends Control
-## Playful floating clay icon bubble anchored over the tapped adjacent 3D soil block.
-## Zero jargon / zero coordinates — big tactile Step, Dig (Shovel), Raise (Mound), and Undo icons!
+## Sleek floating frosted-glass capsule anchored over the tapped adjacent tile.
+## Crisp vector icons + minimal labels (Step, Dig, Raise, Close/Undo) separated
+## by hairline dividers — zero heavy dark cartoon borders.
 
 signal step_pressed(tile_idx: int)
 signal dig_pressed(tile_idx: int)
@@ -14,7 +15,10 @@ var _step_btn: Button = null
 var _dig_btn: Button = null
 var _raise_btn: Button = null
 var _clear_btn: Button = null
+var _clear_icon: MinimalIcon = null
 var _panel: PanelContainer = null
+var _panel_mat: ShaderMaterial = null
+var _caret: Control = null
 
 
 func _ready() -> void:
@@ -24,39 +28,37 @@ func _ready() -> void:
 
 
 func _build() -> void:
-	_panel = PanelContainer.new()
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color("#FBF5E8")
-	sb.border_color = Color("#3A2E26")
-	sb.set_border_width_all(3)
-	sb.set_corner_radius_all(28)
-	sb.shadow_color = Color(0.12, 0.08, 0.05, 0.28)
-	sb.shadow_size = 10
-	sb.shadow_offset = Vector2(0, 6)
-	sb.content_margin_left = 10
-	sb.content_margin_right = 10
-	sb.content_margin_top = 10
-	sb.content_margin_bottom = 10
-	_panel.add_theme_stylebox_override("panel", sb)
+	var res: Dictionary = GlassTheme.make_glass_panel(Color(1.0, 0.992, 0.976, 0.76), GlassTheme.RADIUS_PILL, 10, 9)
+	_panel = res["panel"]
+	_panel_mat = res["mat"]
 	add_child(_panel)
 
 	var hbox := HBoxContainer.new()
-	hbox.add_theme_constant_override("separation", 8)
-	_panel.add_child(hbox)
+	hbox.add_theme_constant_override("separation", 6)
+	(res["content"] as MarginContainer).add_child(hbox)
 
-	_step_btn = _make_chip("→ Step", Color("#5F8D3E"), Color("#FFFFFF"), 126)
+	var s_d: Dictionary = GlassTheme.make_glass_button("Step", MinimalIcon.Kind.STEP, GlassTheme.ACCENT_STEP, Color("#FFFFFF"), 68, 22, GlassTheme.RADIUS_PILL, 600, 16)
+	_step_btn = s_d["button"]
+	_step_btn.custom_minimum_size = Vector2(124, 68)
 	_step_btn.pressed.connect(func() -> void: step_pressed.emit(tile_idx))
 	hbox.add_child(_step_btn)
 
-	_dig_btn = _make_chip("▼ Dig", Color("#2A7FA8"), Color("#FFFFFF"), 124)
+	var d_d: Dictionary = GlassTheme.make_glass_button("Dig", MinimalIcon.Kind.DIG, GlassTheme.ACCENT_WATER, Color("#FFFFFF"), 68, 22, GlassTheme.RADIUS_PILL, 600, 16)
+	_dig_btn = d_d["button"]
+	_dig_btn.custom_minimum_size = Vector2(118, 68)
 	_dig_btn.pressed.connect(func() -> void: dig_pressed.emit(tile_idx))
 	hbox.add_child(_dig_btn)
 
-	_raise_btn = _make_chip("▲ Raise", Color("#C85A32"), Color("#FFFFFF"), 138)
+	var r_d: Dictionary = GlassTheme.make_glass_button("Raise", MinimalIcon.Kind.RAISE, GlassTheme.ACCENT_P1, Color("#FFFFFF"), 68, 22, GlassTheme.RADIUS_PILL, 600, 16)
+	_raise_btn = r_d["button"]
+	_raise_btn.custom_minimum_size = Vector2(132, 68)
 	_raise_btn.pressed.connect(func() -> void: raise_pressed.emit(tile_idx))
 	hbox.add_child(_raise_btn)
 
-	_clear_btn = _make_chip("✕", Color("#E6DCC6"), Color("#3A2E26"), 66)
+	var c_d: Dictionary = GlassTheme.make_glass_button("", MinimalIcon.Kind.CLOSE, Color(1.0, 1.0, 1.0, 0.36), GlassTheme.SUN_INK_PRIMARY, 68, 22, GlassTheme.RADIUS_PILL, 600, 12)
+	_clear_btn = c_d["button"]
+	_clear_icon = c_d["icon"]
+	_clear_btn.custom_minimum_size = Vector2(68, 68)
 	_clear_btn.pressed.connect(func() -> void:
 		if _clear_btn.get_meta("is_undo", false):
 			clear_pressed.emit(tile_idx)
@@ -65,27 +67,11 @@ func _build() -> void:
 	)
 	hbox.add_child(_clear_btn)
 
-
-func _make_chip(label_text: String, bg: Color, fg: Color, min_w: int) -> Button:
-	var b := Button.new()
-	b.text = label_text
-	b.custom_minimum_size = Vector2(min_w, 76)
-	b.add_theme_font_size_override("font_size", 24)
-	b.add_theme_color_override("font_color", fg)
-	b.add_theme_color_override("font_disabled_color", Color("#7C7062"))
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = bg
-	sb.set_corner_radius_all(20)
-	sb.border_color = Color("#2D241E")
-	sb.set_border_width_all(2)
-	b.add_theme_stylebox_override("normal", sb)
-	var sb_p: StyleBoxFlat = sb.duplicate()
-	sb_p.bg_color = bg.darkened(0.12)
-	b.add_theme_stylebox_override("pressed", sb_p)
-	var sb_d: StyleBoxFlat = sb.duplicate()
-	sb_d.bg_color = Color("#DDD3BD")
-	b.add_theme_stylebox_override("disabled", sb_d)
-	return b
+	_caret = _CaretTriangle.new()
+	_caret.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_caret.custom_minimum_size = Vector2(26, 13)
+	_caret.size = Vector2(26, 13)
+	add_child(_caret)
 
 
 func show_for_tile(
@@ -98,23 +84,42 @@ func show_for_tile(
 	viewport_size: Vector2
 ) -> void:
 	tile_idx = p_tile_idx
-	_step_btn.disabled = not can_step
-	_dig_btn.disabled = not can_dig
-	_raise_btn.disabled = not can_raise
+	_set_btn_enabled(_step_btn, can_step)
+	_set_btn_enabled(_dig_btn, can_dig)
+	_set_btn_enabled(_raise_btn, can_raise)
 	_clear_btn.set_meta("is_undo", has_existing_action)
-	_clear_btn.text = "↺" if has_existing_action else "✕"
+	if _clear_icon != null:
+		_clear_icon.setup(MinimalIcon.Kind.UNDO if has_existing_action else MinimalIcon.Kind.CLOSE, GlassTheme.SUN_INK_PRIMARY, 22.0, 2.4)
 	visible = true
 
-	var panel_sz := Vector2(500.0, 96.0)
-	var x: float = clampf(screen_pos.x - panel_sz.x * 0.5, 20.0, maxf(20.0, viewport_size.x - panel_sz.x - 20.0))
-	var y: float = clampf(screen_pos.y - 134.0, 224.0, maxf(224.0, viewport_size.y - 348.0))
+	var panel_sz := Vector2(486.0, 86.0)
+	_panel.size = panel_sz
+	var x: float = clampf(screen_pos.x - panel_sz.x * 0.5, 22.0, maxf(22.0, viewport_size.x - panel_sz.x - 22.0))
+	var y: float = clampf(screen_pos.y - 128.0, 232.0, maxf(232.0, viewport_size.y - 340.0))
 	_panel.position = Vector2(x, y)
+	if _caret != null:
+		_caret.position = Vector2(clampf(screen_pos.x - 13.0, x + 28.0, x + panel_sz.x - 54.0), y + panel_sz.y - 2.0)
+
 	_panel.pivot_offset = panel_sz * 0.5
-	_panel.scale = Vector2(0.76, 0.76)
+	_panel.scale = Vector2(0.84, 0.84)
+	_panel.modulate.a = 0.0
 	var tw: Tween = create_tween()
-	tw.tween_property(_panel, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.set_parallel(true)
+	tw.tween_property(_panel, "scale", Vector2.ONE, 0.20).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(_panel, "modulate:a", 1.0, 0.14)
+
+
+func _set_btn_enabled(b: Button, enabled: bool) -> void:
+	b.disabled = not enabled
+	b.modulate.a = 1.0 if enabled else 0.36
 
 
 func hide_bubble() -> void:
 	visible = false
 	tile_idx = -1
+
+
+class _CaretTriangle extends Control:
+	func _draw() -> void:
+		var pts := PackedVector2Array([Vector2(0, 0), Vector2(size.x, 0), Vector2(size.x * 0.5, size.y)])
+		draw_colored_polygon(pts, Color(1.0, 0.992, 0.976, 0.72))

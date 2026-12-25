@@ -20,6 +20,8 @@ const SFX_FILES: Dictionary = {
 	"crop_flood": "crop_flood.wav",
 	"ui_tap": "ui_tap.wav",
 	"handover_seal": "handover_seal.wav",
+	"footstep_soft": "footstep_soft.wav",
+	"farmer_shrug": "farmer_shrug.wav",
 }
 
 const RAIN_AMBIENT_FILE: String = "rain_ambient.wav"
@@ -107,6 +109,10 @@ func play_for_event(ev: SimEvent) -> void:
 	if ev == null or not sfx_enabled:
 		return
 	match ev.kind:
+		SimTypes.EventKind.FARMER_MOVE:
+			play_sfx("footstep_soft", randf_range(0.92, 1.08), -5.0)
+		SimTypes.EventKind.FARMER_BLOCKED, SimTypes.EventKind.ACTION_BLOCKED:
+			play_sfx("farmer_shrug", 1.0, -3.0)
 		SimTypes.EventKind.ACTION_DIG:
 			play_sfx("dig_thud", 1.0, -1.0)
 		SimTypes.EventKind.ACTION_RAISE:
