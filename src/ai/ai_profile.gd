@@ -25,6 +25,9 @@ var future_rain_n2_alignment: float = 2.2
 var standing_water_supply: float = 1.0
 var standing_water_flood_threat: float = 3.0
 var round_win_urgency: float = 1.5
+var farmer_centrality_weight: float = 4.0
+var farmer_flood_penalty: float = 28.0
+var farmer_mobility_weight: float = 2.5
 
 # Search & generation knobs
 var candidate_cap: int = 16
@@ -68,6 +71,9 @@ static func from_dict(d: Dictionary) -> AIProfile:
 	p.standing_water_supply = float(d.get("standing_water_supply", p.standing_water_supply))
 	p.standing_water_flood_threat = float(d.get("standing_water_flood_threat", p.standing_water_flood_threat))
 	p.round_win_urgency = float(d.get("round_win_urgency", p.round_win_urgency))
+	p.farmer_centrality_weight = float(d.get("farmer_centrality_weight", p.farmer_centrality_weight))
+	p.farmer_flood_penalty = float(d.get("farmer_flood_penalty", p.farmer_flood_penalty))
+	p.farmer_mobility_weight = float(d.get("farmer_mobility_weight", p.farmer_mobility_weight))
 
 	p.candidate_cap = int(d.get("candidate_cap", p.candidate_cap))
 	p.beam_width_1 = int(d.get("beam_width_1", p.beam_width_1))
@@ -168,6 +174,9 @@ func clone() -> AIProfile:
 	c.standing_water_supply = standing_water_supply
 	c.standing_water_flood_threat = standing_water_flood_threat
 	c.round_win_urgency = round_win_urgency
+	c.farmer_centrality_weight = farmer_centrality_weight
+	c.farmer_flood_penalty = farmer_flood_penalty
+	c.farmer_mobility_weight = farmer_mobility_weight
 	c.candidate_cap = candidate_cap
 	c.beam_width_1 = beam_width_1
 	c.beam_width_2 = beam_width_2

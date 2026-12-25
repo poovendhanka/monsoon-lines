@@ -346,3 +346,219 @@ static func _merge_sabotage_candidates(
 			seen[t] = true
 			out.append(t)
 	return out
+
+
+## Movement-aware 2-round simultaneous maximin AI returning valid interleaved TurnCommand plans.
+static func choose_plan(
+	state: GameState,
+	player: int,
+	balance: BalanceConfig,
+	profile: AIProfile = null,
+	budget_ms_override: int = -1,
+	rng_seed: int = -1
+) -> Array[TurnCommand]:
+	if state == null or state.finished:
+		return []
+	if player != SimTypes.PlayerId.P1 and player != SimTypes.PlayerId.P2:
+		return []
+	if state.get_farmer_pos(player) < 0:
+		return []
+
+	var prof: AIProfile = profile if profile != null else AIProfile.default_hard()
+	var budget_ms: int = budget_ms_override if budget_ms_override > 0 else prof.budget_ms
+	var deadline_ms: int = Time.get_ticks_msec() + maxi(5, budget_ms)
+
+	var opp: int = SimTypes.PlayerId.P2 if player == SimTypes.PlayerId.P1 else SimTypes.PlayerId.P1
+	var search_state: GameState = CandidateGenerator.make_search_state(state)
+
+	var rng: RandomNumberGenerator = null
+	if rng_seed >= 0:
+		rng = RandomNumberGenerator.new()
+		rng.seed = rng_seed
+
+	var best_plan: Array[TurnCommand] = []
+
+	# Stage 1a: Beam top K diverse AI plans
+	var k_plans: int = maxi(1, prof.ai_plan_count)
+	var ai_entries: Array[Dictionary] = PlanGenerator.build_beam_turn_plans(
+		search_state,
+		player,
+		balance,
+		prof,
+		k_plans,
+		maxi(1, prof.beam_width_1),
+		maxi(1, prof.beam_width_2),
+		[],
+		false,
+		player,
+		deadline_ms,
+		mini(9, prof.candidate_cap)
+	)
+	if ai_entries.is_empty():
+		return best_plan
+	best_plan = PlanGenerator.ensure_valid_plan(state, player, ai_entries[0]["plan"], balance)
+	if Time.get_ticks_msec() >= deadline_ms or ai_entries.size() == 1:
+		return best_plan
+
+	# Stage 1b: Beam top M opponent plans (greedy + anti-AI reply)
+	var opp_entries: Array[Dictionary] = []
+	var m_greedy: int = maxi(1, prof.opp_greedy_count)
+	if search_state.get_farmer_pos(opp) >= 0 and Time.get_ticks_msec() < deadline_ms:
+		opp_entries = PlanGenerator.build_beam_turn_plans(
+			search_state,
+			opp,
+			balance,
+			prof,
+			m_greedy,
+			maxi(3, prof.beam_width_1 - 2),
+			maxi(2, prof.beam_width_2 - 2),
+			[],
+			false,
+			opp,
+			deadline_ms,
+			mini(7, prof.candidate_cap)
+		)
+	if search_state.get_farmer_pos(opp) >= 0 and prof.opp_sabotage_count > 0 and Time.get_ticks_msec() < deadline_ms:
+		var sab_entries: Array[Dictionary] = PlanGenerator.build_beam_turn_plans(
+			search_state,
+			opp,
+			balance,
+			prof,
+			prof.opp_sabotage_count,
+			3,
+			2,
+			best_plan,
+			true,
+			player,
+			deadline_ms,
+			mini(6, prof.candidate_cap)
+		)
+		for se: Dictionary in sab_entries:
+			if opp_entries.size() >= maxi(1, prof.opp_plan_count):
+				break
+			opp_entries.append(se)
+
+	if opp_entries.is_empty():
+		opp_entries.append({"plan": [] as Array[TurnCommand]})
+
+	# Stage 2: K × M simultaneous payoff matrix scored with maximin blend
+	var min_w: float = prof.maximin_min_weight
+	var mean_w: float = prof.maximin_mean_weight
+	var scored_r1: Array[Dictionary] = []
+
+	for ai_e: Dictionary in ai_entries:
+		if Time.get_ticks_msec() >= deadline_ms:
+			break
+		var a_plan: Array = ai_e["plan"]
+		var min_sc: float = 1e18
+		var sum_sc: float = 0.0
+		var cnt: int = 0
+		var worst_state: GameState = null
+
+		for opp_e: Dictionary in opp_entries:
+			var o_plan: Array = opp_e["plan"]
+			var res: RoundResult
+			if player == SimTypes.PlayerId.P1:
+				res = Simulation.resolve_round_plans(search_state, a_plan, o_plan, balance, false)
+			else:
+				res = Simulation.resolve_round_plans(search_state, o_plan, a_plan, balance, false)
+			var sc: float = BoardEvaluator.evaluate(res.state, player, balance, prof)
+			sum_sc += sc
+			cnt += 1
+			if sc < min_sc:
+				min_sc = sc
+				worst_state = res.state
+
+		if cnt > 0:
+			var comb: float = min_w * min_sc + mean_w * (sum_sc / float(cnt))
+			if rng != null:
+				comb += rng.randf_range(-0.001, 0.001)
+			scored_r1.append({
+				"plan": a_plan,
+				"score": comb,
+				"worst_sc": min_sc,
+				"worst_state": worst_state,
+			})
+
+	if scored_r1.is_empty():
+		return best_plan
+
+	scored_r1.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return float(a["score"]) > float(b["score"])
+	)
+	best_plan = PlanGenerator.ensure_valid_plan(state, player, scored_r1[0]["plan"], balance)
+
+	# Stage 3: Round N+1 lookahead from carried-over farmer positions of top B survivors
+	var survivors_k: int = mini(prof.lookahead_survivors, scored_r1.size())
+	var gamma: float = prof.lookahead_gamma
+	if survivors_k <= 0 or gamma <= 0.0 or Time.get_ticks_msec() >= deadline_ms:
+		return best_plan
+
+	var final_best_score: float = -1e18
+	var final_best_plan: Array = scored_r1[0]["plan"]
+	var eval_any: bool = false
+
+	for si: int in range(survivors_k):
+		if Time.get_ticks_msec() >= deadline_ms:
+			break
+		var surv: Dictionary = scored_r1[si]
+		var s1: GameState = surv["worst_state"]
+		var r1_sc: float = float(surv["score"])
+		var worst_sc: float = float(surv["worst_sc"])
+		if s1 == null or s1.finished or s1.round_index > balance.max_rounds or s1.rain_queue.is_empty():
+			if not eval_any or r1_sc > final_best_score:
+				final_best_score = r1_sc
+				final_best_plan = surv["plan"]
+				eval_any = true
+			continue
+
+		var s3_ai: Array[Dictionary] = PlanGenerator.build_beam_turn_plans(
+			s1, player, balance, prof, maxi(1, prof.stage3_ai_plans), 3, 2, [], false, player, deadline_ms, 5
+		)
+		if s3_ai.is_empty():
+			if not eval_any or r1_sc > final_best_score:
+				final_best_score = r1_sc
+				final_best_plan = surv["plan"]
+				eval_any = true
+			continue
+
+		var best_r2: float = float(s3_ai[0]["score"])
+		var s3_opp: Array[Dictionary] = []
+		if s1.get_farmer_pos(opp) >= 0 and Time.get_ticks_msec() < deadline_ms:
+			s3_opp = PlanGenerator.build_beam_turn_plans(
+				s1, opp, balance, prof, maxi(1, prof.stage3_opp_plans), 2, 1, [], false, opp, deadline_ms, 4
+			)
+		if not s3_opp.is_empty():
+			var found_r2: bool = false
+			for a2_e: Dictionary in s3_ai:
+				if Time.get_ticks_msec() >= deadline_ms:
+					break
+				var min2: float = 1e18
+				var sum2: float = 0.0
+				var cnt2: int = 0
+				for o2_e: Dictionary in s3_opp:
+					var r2: RoundResult
+					if player == SimTypes.PlayerId.P1:
+						r2 = Simulation.resolve_round_plans(s1, a2_e["plan"], o2_e["plan"], balance, false)
+					else:
+						r2 = Simulation.resolve_round_plans(s1, o2_e["plan"], a2_e["plan"], balance, false)
+					var sc2: float = BoardEvaluator.evaluate(r2.state, player, balance, prof)
+					sum2 += sc2
+					cnt2 += 1
+					if sc2 < min2:
+						min2 = sc2
+				if cnt2 > 0:
+					var comb2: float = min_w * min2 + mean_w * (sum2 / float(cnt2))
+					if not found_r2 or comb2 > best_r2:
+						best_r2 = comb2
+						found_r2 = true
+
+		var total_sc: float = r1_sc + gamma * (best_r2 - worst_sc)
+		if not eval_any or total_sc > final_best_score:
+			final_best_score = total_sc
+			final_best_plan = surv["plan"]
+			eval_any = true
+
+	if eval_any:
+		return PlanGenerator.ensure_valid_plan(state, player, final_best_plan, balance)
+	return best_plan

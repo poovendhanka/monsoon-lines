@@ -34,7 +34,10 @@
     "budget_ms": 500,
     "easy_jitter": 6.0,
     "easy_second_best_chance": 0.20,
-    "round_win_urgency": 1.0
+    "round_win_urgency": 1.0,
+    "farmer_centrality_weight": 2.5,
+    "farmer_flood_penalty": 16.0,
+    "farmer_mobility_weight": 1.5
   },
   "hard": {
     "name": "hard",
@@ -55,22 +58,25 @@
     "future_rain_n2_alignment": 2.2,
     "standing_water_supply": 1.0,
     "standing_water_flood_threat": 3.0,
-    "candidate_cap": 16,
-    "beam_width_1": 8,
-    "beam_width_2": 6,
-    "ai_plan_count": 10,
-    "opp_plan_count": 6,
-    "opp_greedy_count": 4,
+    "candidate_cap": 14,
+    "beam_width_1": 6,
+    "beam_width_2": 4,
+    "ai_plan_count": 8,
+    "opp_plan_count": 5,
+    "opp_greedy_count": 3,
     "opp_sabotage_count": 2,
     "maximin_min_weight": 0.65,
     "maximin_mean_weight": 0.35,
-    "lookahead_survivors": 4,
+    "lookahead_survivors": 3,
     "stage3_ai_plans": 3,
     "stage3_opp_plans": 2,
     "lookahead_gamma": 0.75,
     "budget_ms": 2000,
     "easy_jitter": 0.0,
     "easy_second_best_chance": 0.0,
-    "round_win_urgency": 1.5
+    "round_win_urgency": 1.5,
+    "farmer_centrality_weight": 4.0,
+    "farmer_flood_penalty": 28.0,
+    "farmer_mobility_weight": 2.5
   }
 }

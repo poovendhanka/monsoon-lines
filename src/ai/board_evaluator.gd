@@ -165,7 +165,68 @@ static func evaluate(
 	if rq_size > 1 and profile.future_rain_n2_alignment > 0.0:
 		score += _score_rain_alignment(state, state.rain_queue[1], player, opp, balance, profile) * profile.future_rain_n2_alignment
 
+	# 4. Farmer safety, mobility, and centrality (strictly 180-deg symmetric; skipped if absent)
+	var own_f: int = state.get_farmer_pos(player)
+	var opp_f: int = state.get_farmer_pos(opp)
+	if own_f >= 0 and own_f < n:
+		score += _score_farmer_pos(state, own_f, own_fields_buf, balance, profile)
+	if opp_f >= 0 and opp_f < n:
+		score -= _score_farmer_pos(state, opp_f, opp_fields_buf, balance, profile) * profile.opponent_denial_factor
+
 	return score
+
+
+static func _score_farmer_pos(
+	state: GameState,
+	f_idx: int,
+	own_fields: PackedInt32Array,
+	balance: BalanceConfig,
+	profile: AIProfile
+) -> float:
+	var w_dim: int = state.width
+	var h_dim: int = state.grid_height
+	var fr: int = f_idx / w_dim
+	var fc: int = f_idx % w_dim
+	var fh: int = int(state.tile_height[f_idx])
+	var s: float = 0.0
+
+	# Penalty for ending on deep impassable water.
+	if state.water[f_idx] >= balance.impassable_water_depth:
+		s -= profile.farmer_flood_penalty
+
+	# Fast 4-neighbor mobility count.
+	var exits: int = 0
+	var imp_w: int = balance.impassable_water_depth
+	var max_c: int = balance.max_climb_diff
+	if fr > 0:
+		var nb: int = f_idx - w_dim
+		if state.tile_type[nb] != SimTypes.TileType.ROCK and state.water[nb] < imp_w and absi(int(state.tile_height[nb]) - fh) <= max_c:
+			exits += 1
+	if fr < h_dim - 1:
+		var nb: int = f_idx + w_dim
+		if state.tile_type[nb] != SimTypes.TileType.ROCK and state.water[nb] < imp_w and absi(int(state.tile_height[nb]) - fh) <= max_c:
+			exits += 1
+	if fc > 0:
+		var nb: int = f_idx - 1
+		if state.tile_type[nb] != SimTypes.TileType.ROCK and state.water[nb] < imp_w and absi(int(state.tile_height[nb]) - fh) <= max_c:
+			exits += 1
+	if fc < w_dim - 1:
+		var nb: int = f_idx + 1
+		if state.tile_type[nb] != SimTypes.TileType.ROCK and state.water[nb] < imp_w and absi(int(state.tile_height[nb]) - fh) <= max_c:
+			exits += 1
+	s += float(exits) * profile.farmer_mobility_weight
+	if exits == 0:
+		s -= profile.farmer_flood_penalty * 0.6
+
+	# Centrality toward own fields.
+	if not own_fields.is_empty():
+		var min_d: int = 99
+		for fi: int in own_fields:
+			var d: int = absi(fr - (fi / w_dim)) + absi(fc - (fi % w_dim))
+			if d < min_d:
+				min_d = d
+		s += profile.farmer_centrality_weight * maxf(0.0, 1.0 - float(min_d) / 10.0)
+	return s
 
 
 ## Symmetric multi-path downhill propagation estimate for a visible RainRound.
