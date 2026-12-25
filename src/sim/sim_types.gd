@@ -35,6 +35,9 @@ enum EventKind {
 	FIELD_FLOOD = 12,
 	WATER_EVAP = 13,
 	GAME_OVER = 14,
+	FARMER_MOVE = 15,
+	FARMER_BLOCKED = 16,
+	ACTION_BLOCKED = 17,
 }
 
 enum GamePhase {
@@ -93,5 +96,11 @@ static func event_kind_name(kind: int) -> String:
 			return "WATER_EVAP"
 		EventKind.GAME_OVER:
 			return "GAME_OVER"
+		EventKind.FARMER_MOVE:
+			return "FARMER_MOVE"
+		EventKind.FARMER_BLOCKED:
+			return "FARMER_BLOCKED"
+		EventKind.ACTION_BLOCKED:
+			return "ACTION_BLOCKED"
 		_:
 			return "UNKNOWN"

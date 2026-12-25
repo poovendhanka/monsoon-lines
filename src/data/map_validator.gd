@@ -92,6 +92,28 @@ static func validate_map(map_def: MapDefinition, balance: BalanceConfig, require
 			elif map_def.tile_type[t_idx] == SimTypes.TileType.ROCK:
 				errors.append("authored rain round %d targets ROCK at idx %d" % [r_i + 1, t_idx])
 
+	# Farmer spawn validation (optional on legacy/non-symmetric puzzles, required symmetric on competitive maps).
+	if map_def.spawn_p1 >= 0 or map_def.spawn_p2 >= 0:
+		if map_def.spawn_p1 < 0 or map_def.spawn_p1 >= n:
+			errors.append("spawn_p1 out of bounds: %d" % map_def.spawn_p1)
+		else:
+			if map_def.tile_type[map_def.spawn_p1] == SimTypes.TileType.ROCK:
+				errors.append("spawn_p1 cannot be on ROCK at idx %d" % map_def.spawn_p1)
+			if map_def.initial_water[map_def.spawn_p1] >= balance.impassable_water_depth:
+				errors.append("spawn_p1 starts in impassable water at idx %d" % map_def.spawn_p1)
+		if require_symmetry:
+			if map_def.spawn_p2 < 0 or map_def.spawn_p2 >= n:
+				errors.append("spawn_p2 out of bounds: %d" % map_def.spawn_p2)
+			else:
+				if map_def.tile_type[map_def.spawn_p2] == SimTypes.TileType.ROCK:
+					errors.append("spawn_p2 cannot be on ROCK at idx %d" % map_def.spawn_p2)
+				if map_def.initial_water[map_def.spawn_p2] >= balance.impassable_water_depth:
+					errors.append("spawn_p2 starts in impassable water at idx %d" % map_def.spawn_p2)
+				if map_def.spawn_p1 >= 0 and map_def.spawn_p2 != (n - 1) - map_def.spawn_p1:
+					errors.append("spawn symmetry mismatch: P1=%d vs P2=%d (expected mirror %d)" % [
+						map_def.spawn_p1, map_def.spawn_p2, (n - 1) - map_def.spawn_p1
+					])
+
 	return {"ok": errors.is_empty(), "errors": errors}
 
 

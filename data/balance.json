@@ -23,5 +23,10 @@
   "evaporation_per_round": 0,
   "parity_mode": "alternating",
   "outflow_virtual_surface": 0,
-  "outflow_tie_prefer_drain": true
+  "outflow_tie_prefer_drain": true,
+  "max_steps_per_round": 6,
+  "max_climb_diff": 1,
+  "impassable_water_depth": 2,
+  "require_adjacency_for_actions": true,
+  "allow_partial_actions": true
 }

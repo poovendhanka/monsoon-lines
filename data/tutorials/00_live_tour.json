@@ -1,0 +1,148 @@
+{
+  "id": "live_tour",
+  "order": 0,
+  "is_live_tour": true,
+  "title": "Live Tour: How to Play",
+  "rule_tag": "Watch & Try",
+  "subtitle": "A quick animated valley walk where you watch, tap, and steer your first storm!",
+  "hint_text": "Watch the golden hand, then try it yourself!",
+  "highlight_tiles": [
+    { "r": 5, "c": 3 },
+    { "r": 4, "c": 3 }
+  ],
+  "width": 8,
+  "height": 10,
+  "spawn_p1": [6, 2],
+  "spawn_p2": [-1, -1],
+  "actions_per_round_override": 1,
+  "max_steps_override": 6,
+  "max_rounds": 1,
+  "fixed_parity": 0,
+  "rain_mode": "authored",
+  "rain_allow_fields": false,
+  "heights": [
+    [4, 4, 4, 4, 4, 4, 4, 4],
+    [4, 3, 3, 3, 3, 3, 3, 4],
+    [4, 3, 3, 4, 3, 2, 1, 4],
+    [4, 3, 2, 2, 2, 2, 1, 4],
+    [4, 3, 2, 2, 3, 2, 1, 4],
+    [4, 3, 2, 3, 3, 2, 0, 4],
+    [4, 3, 2, 0, 3, 2, 1, 4],
+    [4, 3, 2, 2, 2, 2, 2, 4],
+    [4, 3, 3, 3, 3, 3, 3, 4],
+    [4, 4, 4, 4, 4, 4, 4, 4]
+  ],
+  "tiles": [
+    "########",
+    "########",
+    "########",
+    "###.####",
+    "##..##.#",
+    "##..##O#",
+    "##.1##.#",
+    "########",
+    "########",
+    "########"
+  ],
+  "initial_water": [
+    { "r": 3, "c": 3, "amount": 2 }
+  ],
+  "initial_crops": [
+    { "r": 6, "c": 3, "stage": 2 }
+  ],
+  "authored_rain": [
+    [
+      { "r": 4, "c": 3, "amount": 2 }
+    ]
+  ],
+  "demo_beats": [
+    {
+      "id": "walk",
+      "badge": "1 / 5",
+      "watch_text": "Tap grassy steps to walk!",
+      "try_text": "Tap the glowing tile to walk up!",
+      "focus_tile": { "r": 5, "c": 2 },
+      "camera_yaw": 12.0,
+      "camera_pitch": 48.0,
+      "camera_dist": 11.5,
+      "required_cmd": { "kind": "MOVE", "r": 5, "c": 2 },
+      "storm": 0.0
+    },
+    {
+      "id": "dig",
+      "badge": "2 / 5",
+      "watch_text": "Tap beside you to carve earth!",
+      "try_text": "Tap the ridge, then Shovel!",
+      "focus_tile": { "r": 5, "c": 3 },
+      "camera_yaw": -18.0,
+      "camera_pitch": 46.0,
+      "camera_dist": 10.5,
+      "required_cmd": { "kind": "DIG", "r": 5, "c": 3 },
+      "storm": 0.15
+    },
+    {
+      "id": "rain",
+      "badge": "3 / 5",
+      "watch_text": "Clouds roll in — watch water spill!",
+      "try_text": "Tap Go! to call the monsoon!",
+      "focus_tile": { "r": 4, "c": 3 },
+      "camera_yaw": 8.0,
+      "camera_pitch": 50.0,
+      "camera_dist": 12.0,
+      "required_cmd": { "kind": "CONFIRM" },
+      "storm": 0.9
+    },
+    {
+      "id": "harvest",
+      "badge": "4 / 5",
+      "watch_text": "Gentle water grows golden rice!",
+      "try_text": "Nice! Too much water drowns crops.",
+      "focus_tile": { "r": 6, "c": 3 },
+      "camera_yaw": 0.0,
+      "camera_pitch": 46.0,
+      "camera_dist": 10.8,
+      "required_cmd": { "kind": "AUTO" },
+      "storm": 0.1
+    },
+    {
+      "id": "bund",
+      "badge": "5 / 5",
+      "watch_text": "Cracked walls break after 2 floods!",
+      "try_text": "All set! Let's farm the valley!",
+      "focus_tile": { "r": 5, "c": 3 },
+      "camera_yaw": 22.0,
+      "camera_pitch": 48.0,
+      "camera_dist": 12.8,
+      "required_cmd": { "kind": "DONE" },
+      "storm": 0.0
+    }
+  ],
+  "win_condition": {
+    "type": "custom_all",
+    "conditions": [
+      { "type": "harvest_count", "player": 1, "min": 1 }
+    ]
+  },
+  "golden_plan": [
+    [
+      { "r": 5, "c": 2, "kind": "MOVE" },
+      { "r": 5, "c": 3, "kind": "DIG" }
+    ]
+  ],
+  "wrong_plan": [
+    [
+      { "r": 5, "c": 2, "kind": "MOVE" },
+      { "r": 5, "c": 3, "kind": "RAISE" }
+    ]
+  ],
+  "golden_solution": [
+    [
+      { "r": 5, "c": 3, "kind": "DIG" }
+    ]
+  ],
+  "wrong_solution": [
+    [
+      { "r": 5, "c": 3, "kind": "RAISE" }
+    ]
+  ]
+}

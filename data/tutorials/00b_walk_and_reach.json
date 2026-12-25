@@ -1,0 +1,77 @@
+{
+  "id": "walk_and_reach",
+  "order": 1,
+  "title": "Boots & Terraces",
+  "rule_tag": "Walk & Climb",
+  "subtitle": "Step across the shallow ford to reach your golden flag — deep water blocks boots!",
+  "hint_text": "Your boots climb gentle steps and cross shallow splashes, not deep ponds or tall cliffs!",
+  "highlight_tiles": [
+    { "r": 4, "c": 5 }
+  ],
+  "width": 8,
+  "height": 10,
+  "spawn_p1": [6, 2],
+  "spawn_p2": [-1, -1],
+  "actions_per_round_override": 0,
+  "max_steps_override": 6,
+  "max_rounds": 1,
+  "fixed_parity": 0,
+  "rain_mode": "authored",
+  "rain_allow_fields": false,
+  "heights": [
+    [4, 4, 4, 4, 4, 4, 4, 4],
+    [4, 3, 3, 3, 3, 3, 3, 4],
+    [4, 3, 3, 3, 3, 3, 3, 4],
+    [4, 3, 2, 2, 2, 2, 3, 4],
+    [4, 3, 1, 1, 1, 1, 3, 4],
+    [4, 3, 1, 0, 1, 1, 3, 4],
+    [4, 3, 1, 1, 1, 1, 3, 4],
+    [4, 3, 3, 3, 3, 3, 3, 4],
+    [4, 3, 3, 3, 3, 3, 3, 4],
+    [4, 4, 4, 4, 4, 4, 4, 4]
+  ],
+  "tiles": [
+    "########",
+    "########",
+    "########",
+    "########",
+    "##....##",
+    "##..1.##",
+    "##....##",
+    "########",
+    "########",
+    "########"
+  ],
+  "initial_water": [
+    { "r": 5, "c": 3, "amount": 2 },
+    { "r": 4, "c": 3, "amount": 1 }
+  ],
+  "initial_crops": [
+    { "r": 5, "c": 4, "stage": 1 }
+  ],
+  "authored_rain": [
+    []
+  ],
+  "win_condition": {
+    "type": "farmer_reached",
+    "player": 1,
+    "r": 4,
+    "c": 5
+  },
+  "golden_plan": [
+    [
+      { "r": 5, "c": 2, "kind": "MOVE" },
+      { "r": 4, "c": 2, "kind": "MOVE" },
+      { "r": 4, "c": 3, "kind": "MOVE" },
+      { "r": 4, "c": 4, "kind": "MOVE" },
+      { "r": 4, "c": 5, "kind": "MOVE" }
+    ]
+  ],
+  "wrong_plan": [
+    [
+      { "r": 6, "c": 3, "kind": "MOVE" }
+    ]
+  ],
+  "golden_solution": [],
+  "wrong_solution": []
+}

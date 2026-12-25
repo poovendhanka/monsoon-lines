@@ -28,7 +28,9 @@ static func list_tutorials(dir_path: String = DEFAULT_TUTORIALS_DIR) -> Array[Di
 					"hint_text": str(raw.get("hint_text", "")),
 					"max_rounds": int(raw.get("max_rounds", 1)),
 					"actions_per_round_override": int(raw.get("actions_per_round_override", 1)),
+					"max_steps_override": int(raw.get("max_steps_override", 6)),
 					"fixed_parity": int(raw.get("fixed_parity", 0)),
+					"is_live_tour": bool(raw.get("is_live_tour", false)),
 					"path": full_path,
 				})
 		fname = dir.get_next()
@@ -83,6 +85,11 @@ static func load_tutorial(path: String) -> Dictionary:
 					"pressure": int(d.get("pressure", 0)),
 				})
 
+	var demo_beats: Array = []
+	var raw_beats: Variant = raw.get("demo_beats", [])
+	if raw_beats is Array:
+		demo_beats = (raw_beats as Array).duplicate(true)
+
 	var meta: Dictionary = {
 		"id": str(raw.get("id", path.get_file().get_basename())),
 		"order": int(raw.get("order", 999)),
@@ -93,14 +100,19 @@ static func load_tutorial(path: String) -> Dictionary:
 		"highlight_tiles": highlights,
 		"max_rounds": int(raw.get("max_rounds", 1)),
 		"actions_per_round_override": int(raw.get("actions_per_round_override", 1)),
+		"max_steps_override": int(raw.get("max_steps_override", 6)),
 		"fixed_parity": int(raw.get("fixed_parity", 0)),
+		"is_live_tour": bool(raw.get("is_live_tour", false)),
 		"path": path,
 		"initial_tile_heights": tile_h_overrides,
 		"initial_bund_pressure": pressure_overrides,
+		"demo_beats": demo_beats,
 	}
 
 	var golden: Array = _normalize_solution(raw.get("golden_solution", []))
 	var wrong: Array = _normalize_solution(raw.get("wrong_solution", []))
+	var golden_plan: Array = _normalize_plan_solution(raw.get("golden_plan", []))
+	var wrong_plan: Array = _normalize_plan_solution(raw.get("wrong_plan", []))
 	var win_cond: Dictionary = {}
 	var raw_wc: Variant = raw.get("win_condition", {})
 	if raw_wc is Dictionary:
@@ -113,6 +125,8 @@ static func load_tutorial(path: String) -> Dictionary:
 		"map_def": map_def,
 		"golden_solution": golden,
 		"wrong_solution": wrong,
+		"golden_plan": golden_plan,
+		"wrong_plan": wrong_plan,
 		"win_condition": win_cond,
 	}
 
@@ -165,6 +179,25 @@ static func actions_from_step(step: Array, grid_width: int) -> Array[PlayerActio
 		var kind_str: String = str(d.get("kind", "DIG")).to_upper()
 		var kind: int = SimTypes.ActionKind.RAISE if kind_str == "RAISE" else SimTypes.ActionKind.DIG
 		out.append(PlayerAction.create(r, c, grid_width, kind))
+	return out
+
+
+## Converts a single round's plan step (`[{"r", "c", "kind": "MOVE"|"DIG"|"RAISE"}]`) into TurnCommands.
+static func plan_from_step(step: Array, grid_width: int) -> Array[TurnCommand]:
+	var out: Array[TurnCommand] = []
+	for item: Variant in step:
+		if not (item is Dictionary):
+			continue
+		var d: Dictionary = item
+		var r: int = int(d.get("r", 0))
+		var c: int = int(d.get("c", 0))
+		var ks: String = str(d.get("kind", "MOVE")).to_upper()
+		var kind: int = TurnCommand.Kind.MOVE
+		if ks == "DIG":
+			kind = TurnCommand.Kind.DIG
+		elif ks == "RAISE":
+			kind = TurnCommand.Kind.RAISE
+		out.append(TurnCommand.create(r, c, grid_width, kind))
 	return out
 
 
@@ -322,6 +355,16 @@ static func _eval_single(
 			var fh_tiles: Dictionary = progress.get("field_harvest_tiles", {})
 			return int(state.crop_stage[idx]) > 0 or int(fh_tiles.get(idx, 0)) > 0
 
+		"farmer_reached":
+			if not cond.has("r") or not cond.has("c"):
+				return false
+			var player: int = int(cond.get("player", SimTypes.PlayerId.P1))
+			var target_idx: int = state.get_idx(int(cond["r"]), int(cond["c"]))
+			return state.get_farmer_pos(player) == target_idx
+
+		"live_tour_complete":
+			return int(progress.get("rounds_seen", 0)) >= 1
+
 		_:
 			push_warning("TutorialLoader: unknown win_condition type '%s'" % c_type)
 			return false
@@ -343,6 +386,25 @@ static func _normalize_solution(raw_sol: Variant) -> Array:
 						"kind": str(d.get("kind", "DIG")).to_upper(),
 					})
 		rounds.append(steps)
+	return rounds
+
+
+static func _normalize_plan_solution(raw_sol: Variant) -> Array:
+	var rounds: Array = []
+	if not (raw_sol is Array):
+		return rounds
+	for round_v: Variant in raw_sol:
+		var cmds: Array = []
+		if round_v is Array:
+			for cmd_v: Variant in round_v:
+				if cmd_v is Dictionary:
+					var d: Dictionary = cmd_v
+					cmds.append({
+						"r": int(d.get("r", 0)),
+						"c": int(d.get("c", 0)),
+						"kind": str(d.get("kind", "MOVE")).to_upper(),
+					})
+		rounds.append(cmds)
 	return rounds
 
 

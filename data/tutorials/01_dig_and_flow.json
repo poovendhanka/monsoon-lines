@@ -1,16 +1,19 @@
 {
   "id": "01_dig_and_flow",
-  "order": 1,
+  "order": 2,
   "title": "Cut the Channel",
-  "rule_tag": "Rule 1 · Flow (diff ≥ 2)",
-  "subtitle": "Dig the ridge between the highland pool and your paddy so water steps down.",
-  "hint_text": "Water only flows to a neighbor when surface height differs by 2 or more. Tap the ridge at D5 and pick DIG (-1) to drop it from 3 to 2.",
+  "rule_tag": "Carve & Flow",
+  "subtitle": "Carve a step between the highland pool and your paddy so rain rolls down!",
+  "hint_text": "Tap the glowing ridge beside you and pick Shovel to let the water spill downhill!",
   "highlight_tiles": [
     { "r": 5, "c": 3 }
   ],
   "width": 8,
   "height": 10,
+  "spawn_p1": [5, 2],
+  "spawn_p2": [-1, -1],
   "actions_per_round_override": 1,
+  "max_steps_override": 6,
   "max_rounds": 1,
   "fixed_parity": 0,
   "rain_mode": "authored",
@@ -33,7 +36,7 @@
     "########",
     "########",
     "###.###.",
-    "###.##O#",
+    "##..##O#",
     "###1##.#",
     "########",
     "########",
@@ -55,6 +58,16 @@
       { "type": "field_grown", "player": 1, "min": 1 }
     ]
   },
+  "golden_plan": [
+    [
+      { "r": 5, "c": 3, "kind": "DIG" }
+    ]
+  ],
+  "wrong_plan": [
+    [
+      { "r": 5, "c": 3, "kind": "RAISE" }
+    ]
+  ],
   "golden_solution": [
     [
       { "r": 5, "c": 3, "kind": "DIG" }

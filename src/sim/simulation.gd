@@ -74,8 +74,314 @@ static func preview_round(
 	return resolve_round(state, [], actions, balance, true, fixed_parity)
 
 
+static func validate_turn_plan(
+	state: GameState,
+	player: int,
+	plan: Array,
+	balance: BalanceConfig
+) -> Dictionary:
+	if state == null:
+		return {"ok": false, "error": "no_state"}
+	if state.finished:
+		return {"ok": false, "error": "game_already_finished"}
+	if player != SimTypes.PlayerId.P1 and player != SimTypes.PlayerId.P2:
+		return {"ok": false, "error": "invalid_player"}
+
+	var n: int = state.get_size()
+	var cur_pos: int = state.get_farmer_pos(player)
+	if cur_pos < 0 or cur_pos >= n:
+		return {"ok": false, "error": "invalid_farmer_pos"}
+
+	var max_steps: int = state.get_max_steps(balance)
+	var max_actions: int = state.get_actions_per_round(balance)
+	var steps_used: int = 0
+	var actions_used: int = 0
+	var per_tile: Dictionary = {}
+	var scratch_h: PackedByteArray = state.tile_height.duplicate()
+
+	for i: int in range(plan.size()):
+		var cmd_v: Variant = plan[i]
+		if not (cmd_v is TurnCommand):
+			return {"ok": false, "error": "invalid_command_object_at_%d" % i}
+		var cmd: TurnCommand = cmd_v
+		if cmd.target_idx < 0 or cmd.target_idx >= n:
+			return {"ok": false, "error": "out_of_bounds_tile_%d" % cmd.target_idx}
+
+		if cmd.kind == TurnCommand.Kind.MOVE:
+			steps_used += 1
+			if steps_used > max_steps:
+				return {"ok": false, "error": "step_limit_exceeded"}
+			if not Pathfinder.is_step_passable(state, cur_pos, cmd.target_idx, balance, scratch_h):
+				var reason: String = Pathfinder.get_step_block_reason(state, cur_pos, cmd.target_idx, balance, scratch_h)
+				return {"ok": false, "error": "illegal_move_%s_at_%d" % [reason, cmd.target_idx]}
+			cur_pos = cmd.target_idx
+		elif cmd.kind == TurnCommand.Kind.DIG or cmd.kind == TurnCommand.Kind.RAISE:
+			actions_used += 1
+			if actions_used > max_actions:
+				return {"ok": false, "error": "action_limit_exceeded"}
+			if balance.require_adjacency_for_actions and not Pathfinder.are_orthogonal(state.width, cur_pos, cmd.target_idx):
+				return {"ok": false, "error": "not_adjacent_at_%d" % cmd.target_idx}
+			if not is_legal_soil_target(state, cmd.target_idx):
+				return {"ok": false, "error": "illegal_target_type_at_%d" % cmd.target_idx}
+			var cnt: int = int(per_tile.get(cmd.target_idx, 0)) + 1
+			if cnt > balance.max_actions_per_tile:
+				return {"ok": false, "error": "tile_action_cap_exceeded_at_%d" % cmd.target_idx}
+			per_tile[cmd.target_idx] = cnt
+			var delta: int = cmd.action_delta()
+			scratch_h[cmd.target_idx] = clampi(int(scratch_h[cmd.target_idx]) + delta, balance.min_height, balance.max_height)
+		else:
+			return {"ok": false, "error": "invalid_command_kind_at_%d" % i}
+
+	if not balance.allow_partial_actions and actions_used != max_actions:
+		return {"ok": false, "error": "wrong_action_count: expected %d, got %d" % [max_actions, actions_used]}
+
+	return {
+		"ok": true,
+		"error": "",
+		"steps_used": steps_used,
+		"actions_used": actions_used,
+		"end_pos": cur_pos,
+	}
+
+
+static func preview_turn_plan(
+	state: GameState,
+	player: int,
+	plan: Array,
+	balance: BalanceConfig,
+	fixed_parity: int = -1
+) -> RoundResult:
+	if player == SimTypes.PlayerId.P1:
+		return resolve_round_plans(state, plan, [], balance, true, fixed_parity)
+	return resolve_round_plans(state, [], plan, balance, true, fixed_parity)
+
+
+## Resolves one simultaneous round from interleaved MOVE/DIG/RAISE TurnCommand plans.
+## At each tick t:
+##   1) Check action adjacency against pre-tick farmer positions, combine deltas (DIG+RAISE cancels), clamp 0..4.
+##   2) Validate and execute MOVE commands against POST-action heights so newly dug/raised walls apply immediately.
+## Any single blocked MOVE/ACTION fizzles cleanly without canceling subsequent commands.
+static func resolve_round_plans(
+	state: GameState,
+	p1_plan: Array,
+	p2_plan: Array,
+	balance: BalanceConfig,
+	record_events: bool = true,
+	fixed_parity: int = -1
+) -> RoundResult:
+	var next: GameState = state.clone()
+	var result := RoundResult.new()
+	result.state = next
+	var events: Array[SimEvent] = []
+	result.events = events
+
+	if next.finished:
+		result.finished = true
+		result.winner = next.winner
+		result.reason = next.win_reason
+		result.tie_break = next.win_tie_break
+		var empty_oc := PackedByteArray()
+		empty_oc.resize(next.get_size())
+		empty_oc.fill(0)
+		result.outflow_counts = empty_oc
+		return result
+
+	var n: int = next.get_size()
+	var phase_step: int = 0
+	var max_ticks: int = maxi(p1_plan.size(), p2_plan.size())
+
+	var max_steps: int = next.get_max_steps(balance)
+	var max_actions: int = next.get_actions_per_round(balance)
+	var p1_steps: int = 0
+	var p2_steps: int = 0
+	var p1_acts: int = 0
+	var p2_acts: int = 0
+	var p1_per_tile: Dictionary = {}
+	var p2_per_tile: Dictionary = {}
+
+	for t: int in range(max_ticks):
+		var c1: TurnCommand = p1_plan[t] as TurnCommand if t < p1_plan.size() and p1_plan[t] is TurnCommand else null
+		var c2: TurnCommand = p2_plan[t] as TurnCommand if t < p2_plan.size() and p2_plan[t] is TurnCommand else null
+		if c1 == null and c2 == null:
+			continue
+
+		var pos1_pre: int = next.get_farmer_pos(SimTypes.PlayerId.P1)
+		var pos2_pre: int = next.get_farmer_pos(SimTypes.PlayerId.P2)
+		var tick_emitted: bool = false
+
+		# Phase A: Simultaneous terraforming actions against pre-tick farmer positions.
+		var act_deltas: Dictionary = {}
+		var act_p1: Dictionary = {}
+		var act_p2: Dictionary = {}
+
+		if c1 != null and c1.is_action():
+			var ok1: bool = (
+				p1_acts < max_actions
+				and pos1_pre >= 0 and pos1_pre < n
+				and c1.target_idx >= 0 and c1.target_idx < n
+				and is_legal_soil_target(next, c1.target_idx)
+				and (not balance.require_adjacency_for_actions or Pathfinder.are_orthogonal(next.width, pos1_pre, c1.target_idx))
+				and int(p1_per_tile.get(c1.target_idx, 0)) < balance.max_actions_per_tile
+			)
+			if ok1:
+				p1_acts += 1
+				p1_per_tile[c1.target_idx] = int(p1_per_tile.get(c1.target_idx, 0)) + 1
+				var d1: int = c1.action_delta()
+				act_deltas[c1.target_idx] = int(act_deltas.get(c1.target_idx, 0)) + d1
+				act_p1[c1.target_idx] = d1
+			elif record_events:
+				events.append(SimEvent.new(
+					SimTypes.EventKind.ACTION_BLOCKED,
+					phase_step,
+					pos1_pre,
+					c1.target_idx,
+					c1.action_delta(),
+					SimTypes.PlayerId.P1,
+					int(next.tile_height[c1.target_idx]) if (c1.target_idx >= 0 and c1.target_idx < n) else 0,
+					int(next.tile_height[c1.target_idx]) if (c1.target_idx >= 0 and c1.target_idx < n) else 0
+				))
+				tick_emitted = true
+
+		if c2 != null and c2.is_action():
+			var ok2: bool = (
+				p2_acts < max_actions
+				and pos2_pre >= 0 and pos2_pre < n
+				and c2.target_idx >= 0 and c2.target_idx < n
+				and is_legal_soil_target(next, c2.target_idx)
+				and (not balance.require_adjacency_for_actions or Pathfinder.are_orthogonal(next.width, pos2_pre, c2.target_idx))
+				and int(p2_per_tile.get(c2.target_idx, 0)) < balance.max_actions_per_tile
+			)
+			if ok2:
+				p2_acts += 1
+				p2_per_tile[c2.target_idx] = int(p2_per_tile.get(c2.target_idx, 0)) + 1
+				var d2: int = c2.action_delta()
+				act_deltas[c2.target_idx] = int(act_deltas.get(c2.target_idx, 0)) + d2
+				act_p2[c2.target_idx] = d2
+			elif record_events:
+				events.append(SimEvent.new(
+					SimTypes.EventKind.ACTION_BLOCKED,
+					phase_step,
+					pos2_pre,
+					c2.target_idx,
+					c2.action_delta(),
+					SimTypes.PlayerId.P2,
+					int(next.tile_height[c2.target_idx]) if (c2.target_idx >= 0 and c2.target_idx < n) else 0,
+					int(next.tile_height[c2.target_idx]) if (c2.target_idx >= 0 and c2.target_idx < n) else 0
+				))
+				tick_emitted = true
+
+		for tile_k: Variant in act_deltas.keys():
+			var idx: int = int(tile_k)
+			var net: int = int(act_deltas[idx])
+			var before_h: int = int(next.tile_height[idx])
+			if net == 0:
+				if record_events:
+					events.append(SimEvent.new(
+						SimTypes.EventKind.ACTION_CANCEL,
+						phase_step,
+						idx,
+						idx,
+						0,
+						SimTypes.PlayerId.NONE,
+						before_h,
+						before_h
+					))
+					tick_emitted = true
+			else:
+				var after_h: int = clampi(before_h + net, balance.min_height, balance.max_height)
+				next.tile_height[idx] = after_h
+				if record_events:
+					var ev_kind: int = SimTypes.EventKind.ACTION_RAISE if net > 0 else SimTypes.EventKind.ACTION_DIG
+					var actor: int = SimTypes.PlayerId.NONE
+					var has1: bool = act_p1.has(idx)
+					var has2: bool = act_p2.has(idx)
+					if has1 and not has2:
+						actor = SimTypes.PlayerId.P1
+					elif has2 and not has1:
+						actor = SimTypes.PlayerId.P2
+					events.append(SimEvent.new(
+						ev_kind,
+						phase_step,
+						idx,
+						idx,
+						net,
+						actor,
+						before_h,
+						after_h
+					))
+					tick_emitted = true
+
+		# Phase B: Simultaneous moves validated against POST-action heights.
+		if c1 != null and c1.kind == TurnCommand.Kind.MOVE:
+			if p1_steps < max_steps and Pathfinder.is_step_passable(next, pos1_pre, c1.target_idx, balance):
+				p1_steps += 1
+				var from_h: int = int(next.tile_height[pos1_pre])
+				var to_h: int = int(next.tile_height[c1.target_idx])
+				next.set_farmer_pos(SimTypes.PlayerId.P1, c1.target_idx)
+				if record_events:
+					events.append(SimEvent.new(
+						SimTypes.EventKind.FARMER_MOVE,
+						phase_step,
+						pos1_pre,
+						c1.target_idx,
+						1,
+						SimTypes.PlayerId.P1,
+						from_h,
+						to_h
+					))
+					tick_emitted = true
+			elif record_events:
+				events.append(SimEvent.new(
+					SimTypes.EventKind.FARMER_BLOCKED,
+					phase_step,
+					pos1_pre,
+					c1.target_idx,
+					0,
+					SimTypes.PlayerId.P1,
+					int(next.tile_height[pos1_pre]) if (pos1_pre >= 0 and pos1_pre < n) else 0,
+					int(next.tile_height[c1.target_idx]) if (c1.target_idx >= 0 and c1.target_idx < n) else 0
+				))
+				tick_emitted = true
+
+		if c2 != null and c2.kind == TurnCommand.Kind.MOVE:
+			if p2_steps < max_steps and Pathfinder.is_step_passable(next, pos2_pre, c2.target_idx, balance):
+				p2_steps += 1
+				var from_h2: int = int(next.tile_height[pos2_pre])
+				var to_h2: int = int(next.tile_height[c2.target_idx])
+				next.set_farmer_pos(SimTypes.PlayerId.P2, c2.target_idx)
+				if record_events:
+					events.append(SimEvent.new(
+						SimTypes.EventKind.FARMER_MOVE,
+						phase_step,
+						pos2_pre,
+						c2.target_idx,
+						1,
+						SimTypes.PlayerId.P2,
+						from_h2,
+						to_h2
+					))
+					tick_emitted = true
+			elif record_events:
+				events.append(SimEvent.new(
+					SimTypes.EventKind.FARMER_BLOCKED,
+					phase_step,
+					pos2_pre,
+					c2.target_idx,
+					0,
+					SimTypes.PlayerId.P2,
+					int(next.tile_height[pos2_pre]) if (pos2_pre >= 0 and pos2_pre < n) else 0,
+					int(next.tile_height[c2.target_idx]) if (c2.target_idx >= 0 and c2.target_idx < n) else 0
+				))
+				tick_emitted = true
+
+		if tick_emitted and record_events:
+			phase_step += 1
+
+	return _resolve_after_actions(next, result, events, phase_step, balance, record_events, fixed_parity)
+
+
 ## Resolves one full simultaneous round on a CLONE of `state` and returns RoundResult.
-## Never mutates the input `state`.
+## Legacy flat-action API retained for hydrology unit tests and backwards compatibility.
 static func resolve_round(
 	state: GameState,
 	p1_actions: Array,
@@ -174,6 +480,19 @@ static func resolve_round(
 				))
 				phase_step += 1
 
+	return _resolve_after_actions(next, result, events, phase_step, balance, record_events, fixed_parity)
+
+
+static func _resolve_after_actions(
+	next: GameState,
+	result: RoundResult,
+	events: Array[SimEvent],
+	phase_step: int,
+	balance: BalanceConfig,
+	record_events: bool,
+	fixed_parity: int
+) -> RoundResult:
+	var n: int = next.get_size()
 	# --- 2. Rain falls & queue shifts/replenishes ---
 	var rain_added: int = 0
 	if next.rain_queue.size() > 0:

@@ -27,6 +27,11 @@ var evaporation_per_round: int = 0
 var parity_mode: String = "alternating"
 var outflow_virtual_surface: int = 0
 var outflow_tie_prefer_drain: bool = true
+var max_steps_per_round: int = 6
+var max_climb_diff: int = 1
+var impassable_water_depth: int = 2
+var require_adjacency_for_actions: bool = true
+var allow_partial_actions: bool = true
 
 
 static func from_dict(d: Dictionary) -> BalanceConfig:
@@ -56,6 +61,11 @@ static func from_dict(d: Dictionary) -> BalanceConfig:
 	cfg.parity_mode = str(d.get("parity_mode", cfg.parity_mode))
 	cfg.outflow_virtual_surface = int(d.get("outflow_virtual_surface", cfg.outflow_virtual_surface))
 	cfg.outflow_tie_prefer_drain = bool(d.get("outflow_tie_prefer_drain", cfg.outflow_tie_prefer_drain))
+	cfg.max_steps_per_round = int(d.get("max_steps_per_round", cfg.max_steps_per_round))
+	cfg.max_climb_diff = int(d.get("max_climb_diff", cfg.max_climb_diff))
+	cfg.impassable_water_depth = int(d.get("impassable_water_depth", cfg.impassable_water_depth))
+	cfg.require_adjacency_for_actions = bool(d.get("require_adjacency_for_actions", cfg.require_adjacency_for_actions))
+	cfg.allow_partial_actions = bool(d.get("allow_partial_actions", cfg.allow_partial_actions))
 	return cfg
 
 
@@ -86,6 +96,11 @@ func to_dict() -> Dictionary:
 		"parity_mode": parity_mode,
 		"outflow_virtual_surface": outflow_virtual_surface,
 		"outflow_tie_prefer_drain": outflow_tie_prefer_drain,
+		"max_steps_per_round": max_steps_per_round,
+		"max_climb_diff": max_climb_diff,
+		"impassable_water_depth": impassable_water_depth,
+		"require_adjacency_for_actions": require_adjacency_for_actions,
+		"allow_partial_actions": allow_partial_actions,
 	}
 
 

@@ -2,7 +2,7 @@ class_name SaveManager
 extends RefCounted
 ## Atomic JSON persistence for Monsoon Lines settings, tutorial progress, stats, and active match.
 
-const SCHEMA_VERSION: int = 1
+const SCHEMA_VERSION: int = 2
 const DEFAULT_SAVE_PATH: String = "user://save_v1.json"
 const DEFAULT_TMP_PATH: String = "user://save_v1.tmp"
 
@@ -12,6 +12,7 @@ var tmp_path: String = DEFAULT_TMP_PATH
 var data: Dictionary = {}
 var last_load_recovered: bool = false
 var last_backup_path: String = ""
+var last_migrated_from_version: int = 0
 
 
 func _init(p_save_path: String = DEFAULT_SAVE_PATH) -> void:
@@ -32,8 +33,9 @@ static func default_settings() -> Dictionary:
 		"music_enabled": true,
 		"haptics_enabled": true,
 		"anim_speed": 1,
-		"show_height_numerals": true,
+		"show_height_numerals": false,
 		"auto_mask_on_pause": true,
+		"camera_sensitivity": 1.0,
 	}
 
 
@@ -53,6 +55,8 @@ static func default_data() -> Dictionary:
 	return {
 		"schema_version": SCHEMA_VERSION,
 		"tutorial_completed": [],
+		"live_tour_completed": false,
+		"first_launch_seen": false,
 		"settings": default_settings(),
 		"active_match": null,
 		"stats": default_stats(),
@@ -62,6 +66,7 @@ static func default_data() -> Dictionary:
 func load_save() -> Dictionary:
 	last_load_recovered = false
 	last_backup_path = ""
+	last_migrated_from_version = 0
 	if not FileAccess.file_exists(save_path):
 		data = default_data()
 		return data
@@ -78,7 +83,15 @@ func load_save() -> Dictionary:
 		return data
 
 	var parsed: Dictionary = parser.data as Dictionary
-	if int(parsed.get("schema_version", -1)) != SCHEMA_VERSION:
+	var ver: int = int(parsed.get("schema_version", -1))
+	if ver == 1:
+		# Graceful v1 -> v2 migration: preserve progress, settings, stats; drop v1 mid-match draft.
+		data = _sanitize_data(parsed)
+		data["active_match"] = null
+		data["schema_version"] = SCHEMA_VERSION
+		last_migrated_from_version = 1
+		return data
+	if ver != SCHEMA_VERSION:
 		_recover_corrupt_file("schema_mismatch")
 		return data
 
@@ -97,6 +110,8 @@ func _sanitize_data(raw: Dictionary) -> Dictionary:
 			if s != "" and not tut_clean.has(s):
 				tut_clean.append(s)
 	clean["tutorial_completed"] = tut_clean
+	clean["live_tour_completed"] = bool(raw.get("live_tour_completed", false))
+	clean["first_launch_seen"] = bool(raw.get("first_launch_seen", false))
 
 	var settings_clean: Dictionary = default_settings()
 	var settings_raw: Variant = raw.get("settings", {})
@@ -106,6 +121,8 @@ func _sanitize_data(raw: Dictionary) -> Dictionary:
 			if sr.has(key):
 				if key == "anim_speed":
 					settings_clean[key] = 2 if int(sr[key]) >= 2 else 1
+				elif key == "camera_sensitivity":
+					settings_clean[key] = clampf(float(sr[key]), 0.4, 2.0)
 				else:
 					settings_clean[key] = bool(sr[key])
 	clean["settings"] = settings_clean
@@ -252,6 +269,24 @@ func is_tutorial_completed(tutorial_id: String) -> bool:
 func get_tutorial_completed_count() -> int:
 	var list: Array = data.get("tutorial_completed", [])
 	return list.size()
+
+
+func is_live_tour_completed() -> bool:
+	return bool(data.get("live_tour_completed", false))
+
+
+func mark_live_tour_completed() -> void:
+	data["live_tour_completed"] = true
+	save_now()
+
+
+func is_first_launch_seen() -> bool:
+	return bool(data.get("first_launch_seen", false))
+
+
+func mark_first_launch_seen() -> void:
+	data["first_launch_seen"] = true
+	save_now()
 
 
 func record_match_stats(winner: int, rivers_carved: int, bunds_broken: int, crops_harvested: int) -> void:

@@ -8,6 +8,7 @@ var grid_height: int = 10
 var round_index: int = 1
 var rng_seed: int = 0
 var actions_per_round_override: int = 0
+var max_steps_override: int = 0
 
 var tile_height: PackedByteArray = PackedByteArray()
 var base_height: PackedByteArray = PackedByteArray()
@@ -20,6 +21,8 @@ var bund_pressure: PackedByteArray = PackedByteArray()
 
 ## Index 0 = P1 harvests, Index 1 = P2 harvests.
 var harvests: PackedInt32Array = PackedInt32Array([0, 0])
+## Index 0 = P1 farmer tile_idx, Index 1 = P2 farmer tile_idx (-1 when absent).
+var farmer_pos: PackedInt32Array = PackedInt32Array([-1, -1])
 
 ## Visible upcoming rain queue; index 0 falls on the current round.
 var rain_queue: Array[RainRound] = []
@@ -65,6 +68,7 @@ func initialize_arrays(p_width: int, p_grid_height: int) -> void:
 	bund_pressure.resize(n)
 	bund_pressure.fill(0)
 	harvests = PackedInt32Array([0, 0])
+	farmer_pos = PackedInt32Array([-1, -1])
 
 
 func get_size() -> int:
@@ -108,6 +112,29 @@ func get_actions_per_round(balance: BalanceConfig) -> int:
 	if actions_per_round_override > 0:
 		return actions_per_round_override
 	return balance.actions_per_round
+
+
+func get_max_steps(balance: BalanceConfig) -> int:
+	if max_steps_override > 0:
+		return max_steps_override
+	return balance.max_steps_per_round
+
+
+func get_farmer_pos(player: int) -> int:
+	if player == SimTypes.PlayerId.P1 and farmer_pos.size() >= 1:
+		return farmer_pos[0]
+	if player == SimTypes.PlayerId.P2 and farmer_pos.size() >= 2:
+		return farmer_pos[1]
+	return -1
+
+
+func set_farmer_pos(player: int, idx: int) -> void:
+	if farmer_pos.size() < 2:
+		farmer_pos = PackedInt32Array([-1, -1])
+	if player == SimTypes.PlayerId.P1:
+		farmer_pos[0] = idx
+	elif player == SimTypes.PlayerId.P2:
+		farmer_pos[1] = idx
 
 
 func total_water() -> int:
@@ -154,6 +181,7 @@ func clone() -> GameState:
 	copy.round_index = round_index
 	copy.rng_seed = rng_seed
 	copy.actions_per_round_override = actions_per_round_override
+	copy.max_steps_override = max_steps_override
 	copy.tile_height = tile_height.duplicate()
 	copy.base_height = base_height.duplicate()
 	copy.water = water.duplicate()
@@ -163,6 +191,7 @@ func clone() -> GameState:
 	copy.crop_stage = crop_stage.duplicate()
 	copy.bund_pressure = bund_pressure.duplicate()
 	copy.harvests = harvests.duplicate()
+	copy.farmer_pos = farmer_pos.duplicate()
 	copy.rain_queue = []
 	for rr: RainRound in rain_queue:
 		copy.rain_queue.append(rr.clone())
@@ -200,6 +229,7 @@ func to_dict() -> Dictionary:
 		"round_index": round_index,
 		"rng_seed": rng_seed,
 		"actions_per_round_override": actions_per_round_override,
+		"max_steps_override": max_steps_override,
 		"tile_height": Array(tile_height),
 		"base_height": Array(base_height),
 		"water": Array(water),
@@ -209,6 +239,7 @@ func to_dict() -> Dictionary:
 		"crop_stage": Array(crop_stage),
 		"bund_pressure": Array(bund_pressure),
 		"harvests": Array(harvests),
+		"farmer_pos": Array(farmer_pos),
 		"rain_queue": rq,
 		"rain_mode": rain_mode,
 		"rain_intensity_curve": Array(rain_intensity_curve),
@@ -260,6 +291,7 @@ static func from_dict(d: Dictionary) -> GameState:
 	s.round_index = int(d.get("round_index", 1))
 	s.rng_seed = int(d.get("rng_seed", 0))
 	s.actions_per_round_override = int(d.get("actions_per_round_override", 0))
+	s.max_steps_override = int(d.get("max_steps_override", 0))
 	s.tile_height = _to_packed_byte(d.get("tile_height", []))
 	s.base_height = _to_packed_byte(d.get("base_height", []))
 	s.water = _to_packed_int(d.get("water", []))
@@ -271,6 +303,9 @@ static func from_dict(d: Dictionary) -> GameState:
 	s.harvests = _to_packed_int(d.get("harvests", [0, 0]))
 	if s.harvests.size() < 2:
 		s.harvests = PackedInt32Array([0, 0])
+	s.farmer_pos = _to_packed_int(d.get("farmer_pos", [-1, -1]))
+	if s.farmer_pos.size() < 2:
+		s.farmer_pos = PackedInt32Array([-1, -1])
 	s.rain_queue = []
 	var raw_rq: Variant = d.get("rain_queue", [])
 	if raw_rq is Array:
@@ -311,6 +346,8 @@ func state_hash() -> int:
 	h2 = ((h2 ^ (rng_seed & 0xFFFFFFFF)) * 16777653) & 0xFFFFFFFF
 	h1 = ((h1 ^ harvests[0]) * 16777619) & 0xFFFFFFFF
 	h2 = ((h2 ^ harvests[1]) * 16777653) & 0xFFFFFFFF
+	h1 = ((h1 ^ ((farmer_pos[0] + 1) & 0xFFFFFFFF)) * 16777619) & 0xFFFFFFFF
+	h2 = ((h2 ^ ((farmer_pos[1] + 1) & 0xFFFFFFFF)) * 16777653) & 0xFFFFFFFF
 	h1 = ((h1 ^ drained_water_total) * 16777619) & 0xFFFFFFFF
 	h2 = ((h2 ^ crops_consumed_total) * 16777653) & 0xFFFFFFFF
 	h1 = ((h1 ^ evaporated_water_total) * 16777619) & 0xFFFFFFFF

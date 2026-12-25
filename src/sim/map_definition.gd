@@ -8,6 +8,9 @@ var description: String = ""
 var width: int = 8
 var grid_height: int = 10
 var actions_per_round_override: int = 0
+var max_steps_override: int = 0
+var spawn_p1: int = -1
+var spawn_p2: int = -1
 
 var base_height: PackedByteArray = PackedByteArray()
 var tile_type: PackedByteArray = PackedByteArray()
@@ -32,6 +35,9 @@ static func from_dict(d: Dictionary) -> MapDefinition:
 	m.width = int(d.get("width", 8))
 	m.grid_height = int(d.get("height", d.get("grid_height", 10)))
 	m.actions_per_round_override = int(d.get("actions_per_round_override", 0))
+	m.max_steps_override = int(d.get("max_steps_override", 0))
+	m.spawn_p1 = _resolve_spawn(d.get("spawn_p1", null), m.width, m.grid_height)
+	m.spawn_p2 = _resolve_spawn(d.get("spawn_p2", null), m.width, m.grid_height)
 
 	var n: int = m.width * m.grid_height
 	m.base_height.resize(n)
@@ -133,6 +139,29 @@ static func from_dict(d: Dictionary) -> MapDefinition:
 	return m
 
 
+static func _resolve_spawn(raw: Variant, p_width: int, p_height: int) -> int:
+	if raw is Array:
+		var arr: Array = raw
+		if arr.size() >= 2:
+			var r: int = int(arr[0])
+			var c: int = int(arr[1])
+			if r >= 0 and c >= 0 and r < p_height and c < p_width:
+				return r * p_width + c
+			return -1
+	elif raw is Dictionary:
+		var d: Dictionary = raw
+		var r: int = int(d.get("r", d.get("row", -1)))
+		var c: int = int(d.get("c", d.get("col", -1)))
+		if r >= 0 and c >= 0 and r < p_height and c < p_width:
+			return r * p_width + c
+		return -1
+	elif raw is int:
+		var idx: int = int(raw)
+		if idx >= 0 and idx < p_width * p_height:
+			return idx
+	return -1
+
+
 static func _resolve_idx(d: Dictionary, p_width: int) -> int:
 	if d.has("tile_idx"):
 		return int(d["tile_idx"])
@@ -179,6 +208,7 @@ func create_initial_state(balance: BalanceConfig, p_rng_seed: int = 12345) -> Ga
 	s.round_index = 1
 	s.rng_seed = p_rng_seed
 	s.actions_per_round_override = actions_per_round_override
+	s.max_steps_override = max_steps_override
 
 	s.tile_height = base_height.duplicate()
 	s.base_height = base_height.duplicate()
@@ -191,6 +221,7 @@ func create_initial_state(balance: BalanceConfig, p_rng_seed: int = 12345) -> Ga
 	s.bund_pressure.resize(width * grid_height)
 	s.bund_pressure.fill(0)
 	s.harvests = PackedInt32Array([0, 0])
+	s.farmer_pos = PackedInt32Array([spawn_p1, spawn_p2])
 
 	s.rain_mode = rain_mode
 	s.rain_intensity_curve = rain_intensity_curve.duplicate()

@@ -1,16 +1,19 @@
 {
   "id": "02_rain_and_harvest",
-  "order": 2,
+  "order": 3,
   "title": "Save the Harvest",
-  "rule_tag": "Rule 2 · Floods (3+)",
-  "subtitle": "Your ripe paddy already holds 2 water. Divert the incoming rain so it harvests instead of drowning.",
-  "hint_text": "Fields grow on 1–2 water (consuming 1) and flood at 3+. Tap the side embankment at E4 and DIG (-1) to spill the storm to the drain!",
+  "rule_tag": "Dodge the Flood",
+  "subtitle": "Your ripe paddy has plenty of water! Spill the extra storm down the drain.",
+  "hint_text": "Gentle water grows golden rice, too much drowns it! Carve the side bank beside you.",
   "highlight_tiles": [
     { "r": 4, "c": 4 }
   ],
   "width": 8,
   "height": 10,
+  "spawn_p1": [3, 4],
+  "spawn_p2": [-1, -1],
   "actions_per_round_override": 1,
+  "max_steps_override": 6,
   "max_rounds": 1,
   "fixed_parity": 0,
   "rain_mode": "authored",
@@ -31,7 +34,7 @@
     "########",
     "########",
     "########",
-    "########",
+    "####.###",
     "###..O##",
     "###1####",
     "########",
@@ -57,6 +60,16 @@
       { "type": "crop_survives_round", "r": 5, "c": 3, "player": 1 }
     ]
   },
+  "golden_plan": [
+    [
+      { "r": 4, "c": 4, "kind": "DIG" }
+    ]
+  ],
+  "wrong_plan": [
+    [
+      { "r": 4, "c": 4, "kind": "RAISE" }
+    ]
+  ],
   "golden_solution": [
     [
       { "r": 4, "c": 4, "kind": "DIG" }

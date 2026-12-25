@@ -4,6 +4,8 @@
   "description": "Stepped monsoon ridges descend through twin soil terraces toward mirrored corner spillways.",
   "width": 8,
   "height": 10,
+  "spawn_p1": [8, 3],
+  "spawn_p2": [1, 4],
   "rain_mode": "seeded_symmetric",
   "rain_allow_fields": false,
   "rain_packet_min": 2,
