@@ -1,0 +1,20 @@
+# Godot 4 generated cache & imports
+.godot/
+*.translation
+
+# Build & export artifacts
+build/
+*.apk
+*.aab
+*.pck
+*.zip
+*.keystore
+*.jks
+export_credentials.cfg
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+*.tmp
+*.swp
+*~
