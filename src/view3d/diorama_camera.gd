@@ -21,13 +21,14 @@ const MIN_PITCH_DEG: float = 34.0
 const MAX_PITCH_DEG: float = 68.0
 const MIN_DIST: float = 8.0
 const MAX_DIST: float = 34.0
-const DRAG_THRESHOLD_PX: float = 14.0
+const DRAG_THRESHOLD_PX: float = 32.0
 const PINCH_COOLDOWN_SEC: float = 0.18
 
 var camera: Camera3D = null
 var sensitivity: float = 1.0
 var input_enabled: bool = true
 var auto_turntable: bool = false
+var use_external_input: bool = false
 
 var target_focus: Vector3 = Vector3(0.0, 0.45, 0.0)
 var _cur_focus: Vector3 = Vector3(0.0, 0.45, 0.0)
@@ -67,6 +68,14 @@ func set_camera_sensitivity(val: float) -> void:
 	sensitivity = clampf(val, 0.4, 2.0)
 
 
+func reset_gestures() -> void:
+	_gesture = GestureState.IDLE
+	_touches.clear()
+	_mouse_down = false
+	_pinch_cooldown_timer = 0.0
+	_last_pinch_dist = 0.0
+
+
 func reset_to_home(instant: bool = false) -> void:
 	target_focus = Vector3(0.0, 0.45, 0.0)
 	_target_yaw_deg = HOME_YAW_DEG
@@ -104,6 +113,12 @@ func focus_event_tile(world_pos: Vector3, hold_sec: float = 0.85) -> void:
 func cancel_event_focus() -> void:
 	_focus_restore_timer = 0.0
 	target_focus = Vector3(0.0, 0.45, 0.0)
+
+
+func is_world_behind(world_pos: Vector3) -> bool:
+	if camera == null:
+		return false
+	return camera.is_position_behind(world_pos)
 
 
 func unproject_world(world_pos: Vector3) -> Vector2:
@@ -147,12 +162,30 @@ func _apply_transform() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if use_external_input:
+		return
+	handle_input_event(event)
+
+
+## Direct entry point called by DioramaApp._unhandled_input so Android touch
+## events never get lost in SubViewport forwarding.
+func handle_input_event(event: InputEvent) -> void:
 	if not input_enabled:
+		return
+
+	# Ignore synthetic mouse events emulated from touch on Android to prevent double-fires
+	# and broken pinch-release cooldown.
+	if event is InputEventMouse and event.device == InputEvent.DEVICE_ID_EMULATION:
 		return
 
 	# Multi-touch (Android)
 	if event is InputEventScreenTouch:
 		var st: InputEventScreenTouch = event
+		if st.canceled:
+			_touches.erase(st.index)
+			if _touches.is_empty():
+				_gesture = GestureState.IDLE
+			return
 		if st.pressed:
 			_touches[st.index] = st.position
 			if _touches.size() == 1 and _gesture == GestureState.IDLE:
@@ -248,7 +281,7 @@ func _emit_pick(screen_pos: Vector2) -> void:
 		tile_tapped.emit(idx)
 
 
-## Exact front-to-back stepped-AABB raycasting — zero y=0 parallax mis-picking!
+## Exact front-to-back stepped-AABB raycasting including water columns & farmers.
 func pick_tile_at(screen_pos: Vector2) -> int:
 	if camera == null or _state_ref == null:
 		return -1
@@ -258,7 +291,7 @@ func pick_tile_at(screen_pos: Vector2) -> int:
 	var best_idx: int = -1
 	var best_t: float = 1e9
 	for i: int in range(n):
-		var box: AABB = DioramaMetrics.tile_aabb(i, _state_ref)
+		var box: AABB = DioramaMetrics.tile_pick_aabb(i, _state_ref)
 		var t: float = DioramaMetrics.ray_aabb_distance(origin, dir, box)
 		if t >= 0.0 and t < best_t:
 			best_t = t

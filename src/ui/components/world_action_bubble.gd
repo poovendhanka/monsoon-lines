@@ -74,6 +74,22 @@ func _build() -> void:
 	add_child(_caret)
 
 
+func get_button_center_screen(action_name: String) -> Vector2:
+	var target: Button = null
+	match action_name.to_upper():
+		"STEP", "MOVE":
+			target = _step_btn
+		"DIG":
+			target = _dig_btn
+		"RAISE":
+			target = _raise_btn
+		"CLEAR", "CLOSE":
+			target = _clear_btn
+	if target == null or not is_instance_valid(target):
+		return Vector2(-1000.0, -1000.0)
+	return target.global_position + target.size * 0.5
+
+
 func show_for_tile(
 	p_tile_idx: int,
 	screen_pos: Vector2,
@@ -81,7 +97,9 @@ func show_for_tile(
 	can_raise: bool,
 	can_step: bool,
 	has_existing_action: bool,
-	viewport_size: Vector2
+	viewport_size: Vector2,
+	safe_top: float = 0.0,
+	safe_bottom: float = 0.0
 ) -> void:
 	tile_idx = p_tile_idx
 	_set_btn_enabled(_step_btn, can_step)
@@ -94,11 +112,17 @@ func show_for_tile(
 
 	var panel_sz := Vector2(486.0, 86.0)
 	_panel.size = panel_sz
-	var x: float = clampf(screen_pos.x - panel_sz.x * 0.5, 22.0, maxf(22.0, viewport_size.x - panel_sz.x - 22.0))
-	var y: float = clampf(screen_pos.y - 128.0, 232.0, maxf(232.0, viewport_size.y - 340.0))
+	var min_x: float = 22.0
+	var max_x: float = maxf(min_x, viewport_size.x - panel_sz.x - 22.0)
+	var min_y: float = 224.0 + safe_top
+	var max_y: float = maxf(min_y, viewport_size.y - 310.0 - safe_bottom)
+	var anchor_pos: Vector2 = screen_pos if screen_pos.x > -500.0 else viewport_size * 0.5
+	var x: float = clampf(anchor_pos.x - panel_sz.x * 0.5, min_x, max_x)
+	var y: float = clampf(anchor_pos.y - 128.0, min_y, max_y)
 	_panel.position = Vector2(x, y)
 	if _caret != null:
-		_caret.position = Vector2(clampf(screen_pos.x - 13.0, x + 28.0, x + panel_sz.x - 54.0), y + panel_sz.y - 2.0)
+		_caret.visible = (screen_pos.x > -500.0)
+		_caret.position = Vector2(clampf(anchor_pos.x - 13.0, x + 28.0, x + panel_sz.x - 54.0), y + panel_sz.y - 2.0)
 
 	_panel.pivot_offset = panel_sz * 0.5
 	_panel.scale = Vector2(0.84, 0.84)

@@ -55,6 +55,19 @@ func skip_to_end() -> void:
 	_finish_playback()
 
 
+func cancel_playback() -> void:
+	_playing = false
+	_skip_requested = false
+	_result = null
+	_steps.clear()
+	_step_idx = 0
+	if diorama != null:
+		diorama.diorama_camera.cancel_event_focus()
+		diorama.set_storm_intensity(0.0)
+	if audio_manager != null and audio_manager.has_method("set_rain_intensity"):
+		audio_manager.call("set_rain_intensity", 0.0)
+
+
 func _group_by_phase(events: Array[SimEvent]) -> Array:
 	var groups: Array = []
 	var cur_step: int = -9999

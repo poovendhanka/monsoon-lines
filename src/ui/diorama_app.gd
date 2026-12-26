@@ -72,6 +72,13 @@ var _last_round_res: RoundResult = null
 var _continue_btn: Button = null
 var _nudge_active: bool = false
 var _nudge_lbl: Label = null
+var _undo_btn: Button = null
+var _preview_btn_dict: Dictionary = {}
+var _ui_canvas: CanvasLayer = null
+var _ai_gen: int = 0
+var _ai_pending_gen: int = -1
+var _safe_top: float = 0.0
+var _safe_bottom: float = 0.0
 
 
 func _ready() -> void:
@@ -87,23 +94,14 @@ func _ready() -> void:
 	_load_maps()
 	_refresh_tutorials()
 
-	# Full-viewport 3D diorama world
-	var svc := SubViewportContainer.new()
-	svc.stretch = true
-	svc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	svc.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(svc)
+	_compute_safe_area()
 
-	var sv := SubViewport.new()
-	sv.handle_input_locally = false
-	sv.own_world_3d = false
-	sv.msaa_3d = Viewport.MSAA_DISABLED
-	svc.add_child(sv)
-
+	# Mount 3D diorama directly in root viewport (zero SubViewport touch loss or extra blit!).
 	diorama = DioramaRoot.new()
 	diorama.name = "DioramaRoot"
 	diorama.storm_changed_cb = Callable(self, "_on_storm_changed")
-	sv.add_child(diorama)
+	add_child(diorama)
+	diorama.diorama_camera.use_external_input = true
 
 	audio_manager = AudioManager.new()
 	audio_manager.name = "AudioManager"
@@ -117,18 +115,22 @@ func _ready() -> void:
 	director.playback_finished.connect(_on_playback_finished)
 	add_child(director)
 
-	tut_hand = TutorialHand.new()
-	add_child(tut_hand)
-
 	tut_director = TutorialDirector.new()
 	tut_director.beat_updated.connect(_on_tour_beat_updated)
 	tut_director.tour_finished.connect(_on_tour_finished)
 	add_child(tut_director)
 
+	_ui_canvas = CanvasLayer.new()
+	_ui_canvas.layer = 1
+	add_child(_ui_canvas)
+
 	_ui_layer = Control.new()
 	_ui_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_ui_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_ui_layer)
+	_ui_canvas.add_child(_ui_layer)
+
+	tut_hand = TutorialHand.new()
+	_ui_canvas.add_child(tut_hand)
 
 	_build_title()
 	_build_setup()
@@ -222,11 +224,12 @@ func _build_title() -> void:
 
 	# Quiet top-right utility circles (Field Guide + Settings), Monument Valley style!
 	var util_row := HBoxContainer.new()
+	util_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	util_row.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	util_row.offset_left = -196
 	util_row.offset_right = -36
-	util_row.offset_top = 54
-	util_row.offset_bottom = 122
+	util_row.offset_top = 54 + _safe_top
+	util_row.offset_bottom = 122 + _safe_top
 	util_row.add_theme_constant_override("separation", 12)
 	_title_panel.add_child(util_row)
 
@@ -242,6 +245,7 @@ func _build_title() -> void:
 
 	# Open-sky floating editorial wordmark (ZERO beige box behind title!)
 	var header_v := VBoxContainer.new()
+	header_v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	header_v.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	header_v.offset_left = 48
 	header_v.offset_right = -48
@@ -279,11 +283,12 @@ func _build_title() -> void:
 
 	# Sleek floating frosted-glass action dock anchored low so the living diorama owns the screen.
 	var dock_v := VBoxContainer.new()
+	dock_v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	dock_v.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	dock_v.offset_left = 76
 	dock_v.offset_right = -76
-	dock_v.offset_top = -476
-	dock_v.offset_bottom = -88
+	dock_v.offset_top = -476 - _safe_bottom
+	dock_v.offset_bottom = -88 - _safe_bottom
 	dock_v.alignment = BoxContainer.ALIGNMENT_END
 	dock_v.add_theme_constant_override("separation", 14)
 	_title_panel.add_child(dock_v)
@@ -483,11 +488,12 @@ func _build_hud() -> void:
 
 	# Top floating slender glass pills
 	var top := HBoxContainer.new()
+	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	top.offset_left = 24
 	top.offset_right = -24
-	top.offset_top = 48
-	top.offset_bottom = 120
+	top.offset_top = 48 + _safe_top
+	top.offset_bottom = 120 + _safe_top
 	top.add_theme_constant_override("separation", 10)
 	_hud_panel.add_child(top)
 
@@ -557,11 +563,12 @@ func _build_hud() -> void:
 
 	# Compact rain forecast glass chips + compass circle
 	var clouds_row := HBoxContainer.new()
+	clouds_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	clouds_row.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	clouds_row.offset_left = 26
 	clouds_row.offset_right = -108
-	clouds_row.offset_top = 138
-	clouds_row.offset_bottom = 198
+	clouds_row.offset_top = 138 + _safe_top
+	clouds_row.offset_bottom = 198 + _safe_top
 	clouds_row.add_theme_constant_override("separation", 10)
 	_hud_panel.add_child(clouds_row)
 	_cloud_btns.clear()
@@ -580,8 +587,8 @@ func _build_hud() -> void:
 	comp_btn.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	comp_btn.offset_left = -94
 	comp_btn.offset_right = -24
-	comp_btn.offset_top = 138
-	comp_btn.offset_bottom = 198
+	comp_btn.offset_top = 138 + _safe_top
+	comp_btn.offset_bottom = 198 + _safe_top
 	comp_btn.pressed.connect(func() -> void:
 		_tap_sfx()
 		diorama.diorama_camera.reset_to_home(false)
@@ -592,14 +599,17 @@ func _build_hud() -> void:
 	# Sleek Preview pill ribbon (zero emojis!)
 	var pb_d: Dictionary = GlassTheme.make_glass_panel(Color(0.14, 0.36, 0.50, 0.72), GlassTheme.RADIUS_PILL, 24, 10)
 	_preview_banner = pb_d["panel"]
+	_preview_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	(pb_d["content"] as MarginContainer).mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_preview_banner.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	_preview_banner.offset_left = 120
 	_preview_banner.offset_right = -120
-	_preview_banner.offset_top = 216
-	_preview_banner.offset_bottom = 268
+	_preview_banner.offset_top = 216 + _safe_top
+	_preview_banner.offset_bottom = 268 + _safe_top
 	_preview_banner.visible = false
 	var pb_lbl := Label.new()
-	pb_lbl.text = "Preview · Your moves only"
+	pb_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pb_lbl.text = "Preview · Tap any tile to edit"
 	pb_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	pb_lbl.add_theme_font_override("font", GlassTheme.ui_font(600, 1))
 	pb_lbl.add_theme_font_size_override("font_size", 21)
@@ -613,8 +623,8 @@ func _build_hud() -> void:
 	_tour_banner.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	_tour_banner.offset_left = 26
 	_tour_banner.offset_right = -26
-	_tour_banner.offset_top = 214
-	_tour_banner.offset_bottom = 318
+	_tour_banner.offset_top = 214 + _safe_top
+	_tour_banner.offset_bottom = 318 + _safe_top
 	_tour_banner.visible = false
 	_hud_panel.add_child(_tour_banner)
 
@@ -658,16 +668,18 @@ func _build_hud() -> void:
 
 	# Bottom slender glass dock
 	var bottom_wrap := VBoxContainer.new()
+	bottom_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bottom_wrap.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	bottom_wrap.offset_left = 26
 	bottom_wrap.offset_right = -26
-	bottom_wrap.offset_top = -196
-	bottom_wrap.offset_bottom = -38
+	bottom_wrap.offset_top = -196 - _safe_bottom
+	bottom_wrap.offset_bottom = -38 - _safe_bottom
 	bottom_wrap.add_theme_constant_override("separation", 12)
 	_hud_panel.add_child(bottom_wrap)
 
 	# Centered resource dot pill (rounded step circles + edit diamonds)
 	var tray_center := CenterContainer.new()
+	tray_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bottom_wrap.add_child(tray_center)
 	var tray_d: Dictionary = GlassTheme.make_glass_panel(GlassTheme.SUN_GLASS_LIGHT, GlassTheme.RADIUS_PILL, 22, 10)
 	tray_center.add_child(tray_d["panel"])
@@ -708,19 +720,21 @@ func _build_hud() -> void:
 
 	# Planning capsule bar
 	_bottom_plan_row = HBoxContainer.new()
+	_bottom_plan_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_bottom_plan_row.add_theme_constant_override("separation", 10)
 	bottom_wrap.add_child(_bottom_plan_row)
 
 	var undo_d: Dictionary = GlassTheme.make_glass_button("Undo", MinimalIcon.Kind.UNDO, GlassTheme.SUN_GLASS_LIGHT, GlassTheme.SUN_INK_PRIMARY, 84, 24, GlassTheme.RADIUS_PILL, 600)
-	(undo_d["button"] as Button).size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	(undo_d["button"] as Button).pressed.connect(_on_undo)
-	_bottom_plan_row.add_child(undo_d["button"])
+	_undo_btn = undo_d["button"]
+	_undo_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_undo_btn.pressed.connect(_on_undo)
+	_bottom_plan_row.add_child(_undo_btn)
 	_register_adaptive(undo_d["mat"], undo_d["label"], undo_d["icon"], false)
 
-	var peek_d: Dictionary = GlassTheme.make_glass_button("Preview", MinimalIcon.Kind.PREVIEW, Color(0.84, 0.92, 0.96, 0.68), Color("#1A4F6B"), 84, 24, GlassTheme.RADIUS_PILL, 600)
-	(peek_d["button"] as Button).size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	(peek_d["button"] as Button).pressed.connect(_on_toggle_preview)
-	_bottom_plan_row.add_child(peek_d["button"])
+	_preview_btn_dict = GlassTheme.make_glass_button("Preview", MinimalIcon.Kind.PREVIEW, Color(0.84, 0.92, 0.96, 0.68), Color("#1A4F6B"), 84, 24, GlassTheme.RADIUS_PILL, 600)
+	(_preview_btn_dict["button"] as Button).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	(_preview_btn_dict["button"] as Button).pressed.connect(_on_toggle_preview)
+	_bottom_plan_row.add_child(_preview_btn_dict["button"])
 
 	var go_d: Dictionary = GlassTheme.make_glass_button("Confirm", MinimalIcon.Kind.CHECK, GlassTheme.ACCENT_P1, Color("#FFFFFF"), 84, 25, GlassTheme.RADIUS_PILL, 600)
 	(go_d["button"] as Button).size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -730,6 +744,7 @@ func _build_hud() -> void:
 
 	# Playback capsule bar
 	_bottom_play_row = HBoxContainer.new()
+	_bottom_play_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_bottom_play_row.add_theme_constant_override("separation", 10)
 	_bottom_play_row.visible = false
 	bottom_wrap.add_child(_bottom_play_row)
@@ -1012,7 +1027,9 @@ func _build_toast() -> void:
 	_toast_panel.offset_bottom = -112
 	_toast_panel.visible = false
 	_toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	(td["content"] as MarginContainer).mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_toast_lbl = Label.new()
+	_toast_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_toast_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_toast_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_toast_lbl.add_theme_font_override("font", GlassTheme.ui_font(600))
@@ -1034,11 +1051,86 @@ func _show_screen(target: Control) -> void:
 			p.visible = (p == target)
 
 
+func _compute_safe_area() -> void:
+	_safe_top = 0.0
+	_safe_bottom = 0.0
+	if not (OS.has_feature("mobile") or OS.get_name() == "Android" or OS.get_name() == "iOS"):
+		return
+	var win_pos: Vector2i = DisplayServer.window_get_position()
+	var win_sz: Vector2i = DisplayServer.window_get_size()
+	var safe: Rect2i = DisplayServer.get_display_safe_area()
+	var vp_sz: Vector2 = get_viewport_rect().size
+	if win_sz.y <= 0 or safe.size.y <= 0 or vp_sz.y <= 0.0:
+		return
+	var win_rect := Rect2i(win_pos, win_sz)
+	var clipped: Rect2i = safe.intersection(win_rect)
+	if clipped.size.y <= 0:
+		return
+	var scale_y: float = vp_sz.y / float(win_sz.y)
+	var top_px: int = maxi(0, clipped.position.y - win_pos.y)
+	var bot_px: int = maxi(0, (win_pos.y + win_sz.y) - (clipped.position.y + clipped.size.y))
+	_safe_top = clampf(float(top_px) * scale_y, 0.0, 160.0)
+	_safe_bottom = clampf(float(bot_px) * scale_y, 0.0, 140.0)
+
+
+func _is_ai_thinking() -> bool:
+	return _ai_task_id >= 0 and _ai_pending_gen == _ai_gen
+
+
+func _is_ui_blocking_camera() -> bool:
+	if _hud_panel == null or not _hud_panel.visible:
+		return true
+	if _settings_modal != null and _settings_modal.visible:
+		return true
+	if _guide_modal != null and _guide_modal.visible:
+		return true
+	if controller != null and controller.handover_active:
+		return true
+	if director != null and director.is_playing():
+		return true
+	if _is_ai_thinking():
+		return true
+	return false
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if diorama == null or diorama.diorama_camera == null:
+		return
+	if _is_ui_blocking_camera():
+		return
+	diorama.diorama_camera.handle_input_event(event)
+
+
+func _cancel_ai_task() -> void:
+	_ai_gen += 1
+	_ai_pending_gen = -1
+	if _ai_task_id >= 0:
+		# Let worker finish safely in background; stale result is discarded by _ai_gen check.
+		_ai_mutex.lock()
+		var ready: bool = _ai_ready
+		_ai_mutex.unlock()
+		if ready:
+			WorkerThreadPool.wait_for_task_completion(_ai_task_id)
+			_ai_task_id = -1
+
+
 func _show_title() -> void:
+	_cancel_ai_task()
+	director.cancel_playback()
 	tut_director.stop_tour()
+	_action_bubble.hide_bubble()
+	_active_cloud_idx = -1
+	_nudge_active = false
+	if controller != null:
+		controller.close_preview()
+	_update_preview_button_visual(false)
+	_preview_banner.visible = false
+	_bottom_play_row.visible = false
+	_bottom_plan_row.visible = true
 	diorama.path_overlay.clear_all()
 	diorama.water_layer.clear_rain_forecast()
 	diorama.hide_preview_ghost()
+	diorama.diorama_camera.reset_gestures()
 	diorama.diorama_camera.auto_turntable = true
 	diorama.diorama_camera.input_enabled = false
 	diorama.set_storm_intensity(0.0)
@@ -1065,16 +1157,21 @@ func _start_tutorial_by_path(path: String) -> void:
 
 
 func _enter_gameplay() -> void:
+	_cancel_ai_task()
+	director.cancel_playback()
 	_selected_tile = -1
 	_active_cloud_idx = -1
 	_nudge_active = false
 	if _nudge_lbl != null:
 		_nudge_lbl.text = "Confirm"
+	_update_preview_button_visual(false)
 	_tour_banner.visible = false
 	_preview_banner.visible = false
 	_bottom_plan_row.visible = true
 	_bottom_play_row.visible = false
+	_action_bubble.hide_bubble()
 	diorama.hide_preview_ghost()
+	diorama.diorama_camera.reset_gestures()
 	diorama.diorama_camera.auto_turntable = false
 	diorama.diorama_camera.input_enabled = true
 	diorama.diorama_camera.reset_to_home(true)
@@ -1113,6 +1210,10 @@ func _refresh_hud() -> void:
 	for i: int in range(_shovel_pips.size()):
 		_shovel_pips[i].visible = (i < int(snap["max_acts"]))
 		_shovel_pips[i].add_theme_stylebox_override("panel", _make_pip_style(ed_col if i < a_left else Color(0.55, 0.50, 0.44, 0.28), 6))
+
+	if _undo_btn != null:
+		var can_undo: bool = (not controller.draft_plan.is_empty()) or controller.preview_active
+		_undo_btn.modulate.a = 1.0 if can_undo else 0.45
 
 	for ci: int in range(_cloud_btns.size()):
 		var cd: Dictionary = _cloud_btns[ci]
@@ -1160,7 +1261,10 @@ func _refresh_overlays() -> void:
 
 
 func _on_tile_tapped(tile_idx: int) -> void:
-	if director.is_playing() or controller.handover_active or controller.preview_active:
+	if director.is_playing() or controller.handover_active or _is_ai_thinking():
+		return
+	if controller.preview_active:
+		_on_toggle_preview()
 		return
 	_nudge_active = false
 	if _nudge_lbl != null:
@@ -1182,8 +1286,12 @@ func _on_tile_tapped(tile_idx: int) -> void:
 			_action_bubble.show_for_tile(
 				tile_idx, spos,
 				bool(resp["can_dig"]), bool(resp["can_raise"]), bool(resp.get("can_step", false)), bool(resp["has_action"]),
-				get_viewport_rect().size
+				get_viewport_rect().size, _safe_top, _safe_bottom
 			)
+			if tut_director.active:
+				var req_k: String = str(tut_director.get_required_cmd().get("kind", "")).to_upper()
+				if req_k == "MOVE" or req_k == "DIG" or req_k == "RAISE":
+					call_deferred("_point_hand_at_bubble_action", req_k)
 			_refresh_overlays()
 		"blocked":
 			_action_bubble.hide_bubble()
@@ -1243,7 +1351,27 @@ func _on_bubble_clear(tile_idx: int) -> void:
 	_refresh_overlays()
 
 
+func _point_hand_at_bubble_action(req_kind: String) -> void:
+	if _action_bubble != null and _action_bubble.visible:
+		var btn_pos: Vector2 = _action_bubble.get_button_center_screen(req_kind)
+		if btn_pos.x > -500.0:
+			tut_hand.point_at_screen(btn_pos)
+
+
+func _update_preview_button_visual(is_preview: bool) -> void:
+	if _preview_btn_dict.is_empty():
+		return
+	(_preview_btn_dict["label"] as Label).text = "Edit" if is_preview else "Preview"
+	var mat: ShaderMaterial = _preview_btn_dict["mat"]
+	var ink: Color = Color("#FFFFFF") if is_preview else Color("#1A4F6B")
+	mat.set_shader_parameter("glass_color", GlassTheme.ACCENT_WATER if is_preview else Color(0.84, 0.92, 0.96, 0.68))
+	(_preview_btn_dict["label"] as Label).add_theme_color_override("font_color", ink)
+	(_preview_btn_dict["icon"] as MinimalIcon).set_color(ink)
+
+
 func _on_undo() -> void:
+	if director.is_playing() or controller.handover_active or _is_ai_thinking():
+		return
 	if controller.preview_active:
 		_on_toggle_preview()
 		return
@@ -1253,28 +1381,38 @@ func _on_undo() -> void:
 		_selected_tile = -1
 		_refresh_hud()
 		_refresh_overlays()
+	else:
+		_show_toast("Nothing to undo")
 
 
 func _on_toggle_preview() -> void:
+	if director.is_playing() or controller.handover_active or _is_ai_thinking():
+		return
 	_tap_sfx()
 	if controller.preview_active:
 		controller.close_preview()
 		_preview_banner.visible = false
+		_update_preview_button_visual(false)
 		diorama.hide_preview_ghost()
 		diorama.sync_state(controller.state, true)
+		_refresh_hud()
 		_refresh_overlays()
 	else:
 		var pr: RoundResult = controller.build_preview()
 		if pr != null:
 			_action_bubble.hide_bubble()
 			_preview_banner.visible = true
+			_update_preview_button_visual(true)
 			diorama.path_overlay.clear_all()
 			diorama.sync_state(pr.state, false)
 			var dest_pos: int = pr.state.get_farmer_pos(controller.current_player)
 			diorama.show_preview_ghost(pr.state, controller.current_player, dest_pos)
+			_refresh_hud()
 
 
 func _toggle_cloud_forecast(idx: int) -> void:
+	if director.is_playing() or controller.handover_active or _is_ai_thinking():
+		return
 	_tap_sfx()
 	if _active_cloud_idx == idx:
 		_active_cloud_idx = -1
@@ -1286,7 +1424,7 @@ func _toggle_cloud_forecast(idx: int) -> void:
 
 
 func _on_confirm() -> void:
-	if director.is_playing():
+	if director.is_playing() or _is_ai_thinking():
 		return
 	if not _nudge_active and controller.mode != PlanController.MODE_TUTORIAL and controller.has_unused_reachable_actions():
 		_nudge_active = true
@@ -1295,6 +1433,11 @@ func _on_confirm() -> void:
 		return
 	_nudge_active = false
 	_nudge_lbl.text = "Confirm"
+	if controller.preview_active:
+		controller.close_preview()
+		_preview_banner.visible = false
+		_update_preview_button_visual(false)
+		diorama.sync_state(controller.state, true)
 	_action_bubble.hide_bubble()
 	diorama.hide_preview_ghost()
 	_selected_tile = -1
@@ -1316,6 +1459,7 @@ func _on_confirm() -> void:
 
 
 func _raise_handover() -> void:
+	diorama.diorama_camera.reset_gestures()
 	diorama.diorama_camera.input_enabled = false
 	diorama.diorama_camera.reset_to_home(true)
 	var is_p2: bool = (controller.handover_target_player == SimTypes.PlayerId.P2)
@@ -1327,10 +1471,17 @@ func _raise_handover() -> void:
 
 
 func _start_ai_task() -> void:
+	if _ai_task_id >= 0:
+		WorkerThreadPool.wait_for_task_completion(_ai_task_id)
+		_ai_task_id = -1
+		_ai_pending_gen = -1
+	_ai_gen += 1
 	var s_clone: GameState = controller.state.clone()
 	var bal_clone: BalanceConfig = balance.clone()
 	var diff: String = controller.difficulty
 	var profs: Dictionary = _ai_profiles
+	var my_gen: int = _ai_gen
+	_ai_pending_gen = my_gen
 	_ai_mutex.lock()
 	_ai_ready = false
 	_ai_result_plan = []
@@ -1338,7 +1489,8 @@ func _start_ai_task() -> void:
 	_ai_task_id = WorkerThreadPool.add_task(func() -> void:
 		var plan: Array[TurnCommand] = AIPlayer.choose_plan(diff, s_clone, SimTypes.PlayerId.P2, bal_clone, profs)
 		_ai_mutex.lock()
-		_ai_result_plan = plan
+		if my_gen == _ai_gen:
+			_ai_result_plan = plan
 		_ai_ready = true
 		_ai_mutex.unlock()
 	)
@@ -1360,6 +1512,8 @@ func _on_playback_label(lbl: String) -> void:
 
 func _on_harvest_popped(player: int, _count: int) -> void:
 	var box: PanelContainer = _p1_basket_box if player == SimTypes.PlayerId.P1 else _p2_basket_box
+	if box == null or not is_instance_valid(box) or box.size.x <= 1.0:
+		return
 	box.pivot_offset = box.size * 0.5
 	var tw: Tween = create_tween()
 	tw.tween_property(box, "scale", Vector2(1.20, 1.20), 0.14).set_trans(Tween.TRANS_BACK)
@@ -1466,8 +1620,11 @@ func _process(delta: float) -> void:
 		_ai_mutex.lock()
 		var ready: bool = _ai_ready
 		var plan_out: Array = _ai_result_plan
+		var p_gen: int = _ai_pending_gen
 		_ai_mutex.unlock()
 		if ready:
 			WorkerThreadPool.wait_for_task_completion(_ai_task_id)
 			_ai_task_id = -1
-			_run_resolution(_ai_pending_p1, plan_out)
+			_ai_pending_gen = -1
+			if p_gen == _ai_gen and _hud_panel != null and _hud_panel.visible:
+				_run_resolution(_ai_pending_p1, plan_out)

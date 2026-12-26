@@ -46,6 +46,19 @@ static func tile_aabb(idx: int, state: GameState) -> AABB:
 	return AABB(Vector3(xz.x - half, BASE_FLOOR_Y, xz.y - half), Vector3(half * 2.0, size_y, half * 2.0))
 
 
+static func tile_pick_aabb(idx: int, state: GameState) -> AABB:
+	var xz: Vector2 = idx_to_world_xz(idx, state.width, state.grid_height)
+	var half: float = (TILE_SIZE - TILE_GAP) * 0.5
+	var h_val: int = int(state.tile_height[idx])
+	var top_y: float = tile_top_y(h_val)
+	if state.water[idx] > 0 and state.tile_type[idx] != SimTypes.TileType.ROCK:
+		top_y = maxf(top_y, water_surface_y(h_val, state.water[idx]))
+	if state.get_farmer_pos(SimTypes.PlayerId.P1) == idx or state.get_farmer_pos(SimTypes.PlayerId.P2) == idx:
+		top_y = maxf(top_y, tile_top_y(h_val) + 0.92)
+	var size_y: float = maxf(0.1, top_y - BASE_FLOOR_Y)
+	return AABB(Vector3(xz.x - half, BASE_FLOOR_Y, xz.y - half), Vector3(half * 2.0, size_y, half * 2.0))
+
+
 static func ray_aabb_distance(origin: Vector3, dir: Vector3, box: AABB) -> float:
 	var t_min: float = 0.0
 	var t_max: float = 1e9

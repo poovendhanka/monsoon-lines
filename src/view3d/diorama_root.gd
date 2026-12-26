@@ -312,6 +312,8 @@ func get_farmer(player: int) -> FarmerAvatar3D:
 
 func get_tile_screen_pos(tile_idx: int) -> Vector2:
 	if _last_state == null or tile_idx < 0 or tile_idx >= _last_state.get_size():
-		return Vector2.ZERO
+		return Vector2(-1000.0, -1000.0)
 	var wpos: Vector3 = DioramaMetrics.tile_center_pos(tile_idx, _last_state) + Vector3(0.0, 0.25, 0.0)
+	if diorama_camera.is_world_behind(wpos):
+		return Vector2(-1000.0, -1000.0)
 	return diorama_camera.unproject_world(wpos)
