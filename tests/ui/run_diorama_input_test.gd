@@ -275,6 +275,105 @@ func _run_all() -> void:
 		_check(false, "Live Tour Beat 1 required_cmd had valid (r, c): %s" % str(req))
 	_record("test_live_tour_hand_guidance", fb)
 
+	# 13. Live Tour Beat 1 -> Beat 2 via REAL tap on (5,2) directly north of farmer (6,2)!
+	fb = _failed
+	_app._start_tutorial_by_path("res://data/tutorials/00_live_tour.json")
+	await _wait_frames(18)
+	_app.tut_director.skip_watch_to_try()
+	await _wait_frames(18)
+	var b1_pos: Vector2 = _app.diorama.get_tile_screen_pos(_app.controller.state.get_idx(5, 2))
+	_send_touch(0, b1_pos, true)
+	_send_touch(0, b1_pos, false)
+	await _wait_frames(18)
+	_check(_app._action_bubble.visible and _app._action_bubble.tile_idx == _app.controller.state.get_idx(5, 2), "tapping (5,2) north of farmer (6,2) opened bubble (no raycast blind spot)")
+	_check(_app._action_bubble._step_btn.size.y >= 100.0, "WorldActionBubble Step button height >= 100px (got %.1f)" % _app._action_bubble._step_btn.size.y)
+	var s_btn_p: Vector2 = _app._action_bubble.get_button_center_screen("STEP")
+	_send_touch(0, s_btn_p, true)
+	_send_touch(0, s_btn_p, false)
+	await _wait_frames(6)
+	_check(_app._tour_badge_lbl.text.begins_with("2 / 5"), "tapping Step advanced Live Tour to Beat 2 (got '%s')" % _app._tour_badge_lbl.text)
+	_record("test_live_tour_beat1_no_blind_spot", fb)
+
+	# 14. Replay button actually restarts WATCH on Beat 2 (never skips to Beat 3!).
+	fb = _failed
+	_app.tut_director.skip_watch_to_try()
+	await _wait_frames(4)
+	(_app._tour_replay_btn["button"] as Button).pressed.emit()
+	await _wait_frames(3)
+	_check(_app.tut_director.beat_mode == TutorialDirector.BeatMode.WATCH, "Replay restarted WATCH mode")
+	_check(_app._tour_badge_lbl.text.begins_with("2 / 5"), "Replay stayed on Beat 2 (got '%s')" % _app._tour_badge_lbl.text)
+	_record("test_live_tour_replay_button", fb)
+
+	# 15. Beat 2 Dig -> Beat 3 Confirm -> WAIT_PLAYBACK -> Beat 4 Harvest -> Beat 5 Bund -> Lesson Complete!
+	fb = _failed
+	_check(int(_app.controller.state.bund_pressure[_app.controller.state.get_idx(4, 2)]) == 1, "Live Tour has a real pre-stressed bund wall at (4,2) before drainage")
+	_app.tut_director.skip_watch_to_try()
+	await _wait_frames(15)
+	_app._on_bubble_dig(_app.controller.state.get_idx(5, 3))
+	await _wait_frames(6)
+	_check(_app._tour_badge_lbl.text.begins_with("3 / 5"), "Dig advanced Live Tour to Beat 3 (got '%s')" % _app._tour_badge_lbl.text)
+	_app.tut_director.skip_watch_to_try()
+	await _wait_frames(4)
+	_check(_app.tut_hand.visible, "tut_hand points at Confirm on Beat 3")
+	_app._on_confirm()
+	await _wait_frames(2)
+	_check(_app.tut_director.is_waiting_playback(), "Beat 3 entered WAIT_PLAYBACK during resolution")
+	_app.director.skip_to_end()
+	await _wait_frames(4)
+	_check(_app._tour_badge_lbl.text.begins_with("4 / 5"), "After playback Live Tour entered Beat 4 Harvest (got '%s')" % _app._tour_badge_lbl.text)
+	_check(not _app._result_panel.visible, "Result did not preempt Beats 4 & 5")
+	_app.tut_director.advance_beat()
+	await _wait_frames(3)
+	_check(_app._tour_badge_lbl.text.begins_with("5 / 5"), "Advanced to Beat 5 Bund Stress (got '%s')" % _app._tour_badge_lbl.text)
+	_app.tut_director.advance_beat()
+	await _wait_frames(3)
+	_check(_app._result_panel.visible and (_app._result_primary_btn["label"] as Label).text == "Next Lesson", "Finishing Live Tour shows Lesson Complete with Next Lesson")
+	_record("test_live_tour_full_beat_sequence", fb)
+
+	# 16. Zero haunted TutorialHand leak across Solo & Handover!
+	fb = _failed
+	var md2: MapDefinition = DataLoader.load_map("res://data/maps/twin_terraces.json")
+	_app.controller.start_solo_ai(md2, _app.balance, "easy", "res://data/maps/twin_terraces.json", 99)
+	_app._enter_gameplay()
+	await _wait_frames(4)
+	_check(not _app.tut_director.active, "TutorialDirector stopped on entering Solo")
+	_check(not _app.tut_hand.visible and not _app.tut_hand.active, "TutorialHand hidden on entering Solo")
+	_app._raise_handover()
+	await _wait_frames(3)
+	_check(not _app.tut_hand.visible, "TutorialHand hidden on Handover")
+	_record("test_no_haunted_tutorial_hand", fb)
+
+	# 17. TileInspectorChip opens for self, rock, and distant tiles with clear text.
+	fb = _failed
+	_app.controller.start_solo_ai(md2, _app.balance, "easy", "res://data/maps/twin_terraces.json", 42)
+	_app._enter_gameplay()
+	await _wait_frames(5)
+	var st: GameState = _app.controller.state
+	_app._on_tile_tapped(st.get_farmer_pos(SimTypes.PlayerId.P1))
+	await _wait_frames(2)
+	_check(_app._inspector_chip.visible and _app._inspector_chip._title_lbl.text == "Your Farmer", "TileInspectorChip opened on self tap")
+	var far_field: int = -1
+	for fi: int in range(st.get_size()):
+		if st.tile_type[fi] == SimTypes.TileType.FIELD and absf(float(fi / st.width - st.get_farmer_pos(SimTypes.PlayerId.P1) / st.width)) >= 6.0:
+			far_field = fi
+			break
+	if far_field >= 0:
+		_app._on_tile_tapped(far_field)
+		await _wait_frames(2)
+		_check(_app._inspector_chip.visible and _app._inspector_chip._detail_lbl.text.contains("Out of reach"), "Distant tile shows 'Out of reach', not 'No steps left' (got '%s')" % _app._inspector_chip._detail_lbl.text)
+	_record("test_tile_inspector_and_reasons", fb)
+
+	# 18. Android Back button & tap target size assertions.
+	fb = _failed
+	_app._open_settings()
+	await _wait_frames(2)
+	_app._handle_android_back()
+	await _wait_frames(2)
+	_check(not _app._settings_modal.visible, "Android Back closed Settings modal")
+	_check(_app._undo_btn.size.y >= 112.0, "Undo button height >= 112px (got %.1f)" % _app._undo_btn.size.y)
+	_check(_app._confirm_btn.size.y >= 112.0, "Confirm button height >= 112px (got %.1f)" % _app._confirm_btn.size.y)
+	_record("test_back_button_and_tap_sizes", fb)
+
 	print("------------------------------------------------------------")
 	print("INPUT TESTS: %d total | %d passed | %d failed | %d assertions" % [_passed + _failed, _passed, _failed, _assertions])
 	quit(1 if _failed > 0 else 0)

@@ -3,10 +3,19 @@
   "order": 5,
   "title": "Bund Break",
   "rule_tag": "Stress",
-  "subtitle": "A stressed embankment breaks after two flooded turns.",
-  "hint_text": "Dig the side lip beside you to relieve the deep pond.",
+  "subtitle": "Save the cracked embankment by draining the deep pond beside it.",
+  "hint_text": "The cracked bund (stress 1/2) touches depth-3 water. Dig the side lip to drain it!",
+  "fail_hint": "Even raising a stressed bund won't save it while depth-3 water presses against it for a 2nd turn. Dig the east lip beside the pond to drain water away!",
+  "math_callout": "Bund next to 3+ water for 2 turns in a row collapses by −2 height.",
+  "round_hints": [
+    "Dig the side lip between the 3-water pond and the spillway to relieve pressure."
+  ],
   "highlight_tiles": [
     { "r": 3, "c": 4 }
+  ],
+  "flow_arrows": [
+    { "fr": 3, "fc": 3, "tr": 3, "tc": 4 },
+    { "fr": 3, "fc": 4, "tr": 3, "tc": 5 }
   ],
   "width": 8,
   "height": 10,
@@ -31,16 +40,16 @@
     [4, 4, 4, 4, 4, 4, 4, 4]
   ],
   "tiles": [
-    "########",
-    "########",
-    "########",
-    "###..O##",
-    "###..###",
-    "###1####",
-    "########",
-    "########",
-    "########",
-    "########"
+    "#......#",
+    "........",
+    "........",
+    ".....O..",
+    "........",
+    "...1....",
+    "........",
+    "........",
+    "........",
+    "#......#"
   ],
   "initial_water": [
     { "r": 3, "c": 3, "amount": 3 },

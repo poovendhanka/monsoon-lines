@@ -3,10 +3,19 @@
   "order": 3,
   "title": "Prevent Flooding",
   "rule_tag": "Drainage",
-  "subtitle": "Divert excess rain so the ripe field survives.",
-  "hint_text": "1–2 water grows rice. 3+ floods it. Dig the side bank.",
+  "subtitle": "Divert excess rain to the spillway so your ripe field doesn't flood.",
+  "hint_text": "Field holds 2 water + 2 rain coming = 4 (FLOOD!). Dig the east bank toward the spillway.",
+  "fail_hint": "Too much water hit your field (3+ destroys the crop!). Dig the east side bank so extra rain escapes straight into the spillway.",
+  "math_callout": "1–2 water = GROW · 0 water = DRY · 3+ water = FLOOD",
+  "round_hints": [
+    "Dig the side bank beside the spillway to bleed off extra rain."
+  ],
   "highlight_tiles": [
     { "r": 4, "c": 4 }
+  ],
+  "flow_arrows": [
+    { "fr": 4, "fc": 3, "tr": 4, "tc": 4 },
+    { "fr": 4, "fc": 4, "tr": 4, "tc": 5 }
   ],
   "width": 8,
   "height": 10,
@@ -31,16 +40,16 @@
     [4, 4, 4, 4, 4, 4, 4, 4]
   ],
   "tiles": [
-    "########",
-    "########",
-    "########",
-    "####.###",
-    "###..O##",
-    "###1####",
-    "########",
-    "########",
-    "########",
-    "########"
+    "#......#",
+    "........",
+    "........",
+    "........",
+    ".....O..",
+    "...1....",
+    "........",
+    "........",
+    "........",
+    "#......#"
   ],
   "initial_water": [
     { "r": 5, "c": 3, "amount": 2 }

@@ -3,11 +3,21 @@
   "order": 4,
   "title": "Erosion",
   "rule_tag": "Rivers",
-  "subtitle": "Heavy flow cuts a tile deeper on its own.",
-  "hint_text": "Open the gate first, then seal the drain next round.",
+  "subtitle": "Heavy flow (3+ units) carves soil deeper on its own.",
+  "hint_text": "Round 1: Dig the upper sluice gate. Round 2: Step down and Raise the drain to keep water.",
+  "fail_hint": "To clear Erosion: first Dig the center sluice gate so heavy rain rushes through and erodes it (−1 height). Next round, walk to your field and Raise the east drain to catch the final drop.",
+  "math_callout": "3+ water passing a soil tile erodes it by −1 height permanently!",
+  "round_hints": [
+    "Round 1 / 2 · Dig the upper ridge gate so heavy rain cuts a riverbed.",
+    "Round 2 / 2 · Step onto your field and Raise the east drain to hold water!"
+  ],
   "highlight_tiles": [
     { "r": 3, "c": 3 },
     { "r": 5, "c": 4 }
+  ],
+  "flow_arrows": [
+    { "fr": 2, "fc": 3, "tr": 3, "tc": 3 },
+    { "fr": 3, "fc": 3, "tr": 5, "tc": 3 }
   ],
   "width": 8,
   "height": 10,
@@ -32,16 +42,16 @@
     [4, 4, 4, 4, 4, 4, 4, 4]
   ],
   "tiles": [
-    "########",
-    "########",
-    "###.####",
-    "##...###",
-    "###.####",
-    "###1.O##",
-    "########",
-    "########",
-    "########",
-    "########"
+    "#......#",
+    "........",
+    "........",
+    "........",
+    "........",
+    "...1.O..",
+    "........",
+    "........",
+    "........",
+    "#......#"
   ],
   "initial_water": [],
   "initial_crops": [

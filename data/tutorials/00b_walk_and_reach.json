@@ -3,10 +3,19 @@
   "order": 1,
   "title": "Movement & Reach",
   "rule_tag": "Walk",
-  "subtitle": "Cross the shallow ford. Deep water blocks passage.",
-  "hint_text": "Climb one step at a time. Avoid water 2+ deep.",
+  "subtitle": "Cross the shallow ford — deep water (2+) blocks your path.",
+  "hint_text": "Walk around the deep center pool via the shallow top terrace to reach the lit tile.",
+  "fail_hint": "Deep water (depth 2+) blocks farmers, and steep walls (+2 height) cannot be climbed. Go across the shallow 1-water ford above the pool.",
+  "math_callout": "Shallow water (1) = passable · Deep water (2+) = blocked · Max climb = +1",
+  "round_hints": [
+    "Route north over the shallow 1-water tile, then east to the glowing goal."
+  ],
   "highlight_tiles": [
     { "r": 4, "c": 5 }
+  ],
+  "flow_arrows": [
+    { "fr": 6, "fc": 2, "tr": 4, "tc": 2 },
+    { "fr": 4, "fc": 2, "tr": 4, "tc": 5 }
   ],
   "width": 8,
   "height": 10,
@@ -31,16 +40,16 @@
     [4, 4, 4, 4, 4, 4, 4, 4]
   ],
   "tiles": [
-    "########",
-    "########",
-    "########",
-    "########",
-    "##....##",
-    "##..1.##",
-    "##....##",
-    "########",
-    "########",
-    "########"
+    "#......#",
+    "........",
+    "........",
+    "........",
+    "........",
+    "....1...",
+    "........",
+    "........",
+    "........",
+    "#......#"
   ],
   "initial_water": [
     { "r": 5, "c": 3, "amount": 2 },

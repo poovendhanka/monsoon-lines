@@ -4,11 +4,21 @@
   "is_live_tour": true,
   "title": "Live Tour",
   "rule_tag": "Watch & Try",
-  "subtitle": "Walk, dig, and guide your first rainfall.",
-  "hint_text": "Follow the ring, then try it yourself.",
+  "subtitle": "Walk, dig, rain, harvest, and bund stress — step by step.",
+  "hint_text": "Follow the pulsing ring, then tap Step, Dig, and Confirm.",
+  "fail_hint": "To feed your field: Step onto the lit terrace beside the ridge, Dig the ridge down from 3 to 2, then tap Confirm.",
+  "math_callout": "Rain (+2) + Pool (2) flows downhill onto your stage-2 rice field to harvest!",
+  "round_hints": [
+    "Step onto the lit tile, dig the ridge beside it, then Confirm to watch rain flow."
+  ],
   "highlight_tiles": [
     { "r": 5, "c": 3 },
     { "r": 4, "c": 3 }
+  ],
+  "flow_arrows": [
+    { "fr": 3, "fc": 3, "tr": 4, "tc": 3 },
+    { "fr": 4, "fc": 3, "tr": 5, "tc": 3 },
+    { "fr": 5, "fc": 3, "tr": 6, "tc": 3 }
   ],
   "width": 8,
   "height": 10,
@@ -25,7 +35,7 @@
     [4, 3, 3, 3, 3, 3, 3, 4],
     [4, 3, 3, 4, 3, 2, 1, 4],
     [4, 3, 2, 2, 2, 2, 1, 4],
-    [4, 3, 2, 2, 3, 2, 1, 4],
+    [4, 3, 1, 2, 3, 2, 1, 4],
     [4, 3, 2, 3, 3, 2, 0, 4],
     [4, 3, 2, 0, 3, 2, 1, 4],
     [4, 3, 2, 2, 2, 2, 2, 4],
@@ -33,22 +43,28 @@
     [4, 4, 4, 4, 4, 4, 4, 4]
   ],
   "tiles": [
-    "########",
-    "########",
-    "########",
-    "###.####",
-    "##..##.#",
-    "##..##O#",
-    "##.1##.#",
-    "########",
-    "########",
-    "########"
+    "#......#",
+    "........",
+    "...#....",
+    "........",
+    "........",
+    "......O.",
+    "...1....",
+    "........",
+    "........",
+    "#......#"
   ],
   "initial_water": [
     { "r": 3, "c": 3, "amount": 2 }
   ],
   "initial_crops": [
     { "r": 6, "c": 3, "stage": 2 }
+  ],
+  "initial_tile_heights": [
+    { "r": 4, "c": 2, "height": 3 }
+  ],
+  "initial_bund_pressure": [
+    { "r": 4, "c": 2, "pressure": 1 }
   ],
   "authored_rain": [
     [
@@ -59,61 +75,73 @@
     {
       "id": "walk",
       "badge": "1 / 5",
-      "watch_text": "Walk across adjacent terraces.",
-      "try_text": "Tap the lit tile, then Step.",
+      "watch_text": "Farmers walk up to 6 steps per round, climbing height +1 at a time.",
+      "try_text": "Tap the glowing terrace beside you, then tap Step.",
       "focus_tile": { "r": 5, "c": 2 },
       "camera_yaw": 12.0,
-      "camera_pitch": 48.0,
-      "camera_dist": 14.5,
+      "camera_pitch": 50.0,
+      "camera_dist": 16.5,
       "required_cmd": { "kind": "MOVE", "r": 5, "c": 2 },
+      "flow_arrows": [],
       "storm": 0.0
     },
     {
       "id": "dig",
       "badge": "2 / 5",
-      "watch_text": "Dig beside you to lower ground.",
-      "try_text": "Tap the ridge, then Dig.",
+      "watch_text": "You can Dig or Raise soil next to you (3 edits per round in normal play).",
+      "try_text": "Tap the ridge blocking the pool, then tap Dig.",
       "focus_tile": { "r": 5, "c": 3 },
-      "camera_yaw": -16.0,
-      "camera_pitch": 47.0,
-      "camera_dist": 14.0,
+      "camera_yaw": -14.0,
+      "camera_pitch": 49.0,
+      "camera_dist": 16.0,
       "required_cmd": { "kind": "DIG", "r": 5, "c": 3 },
-      "storm": 0.15
+      "flow_arrows": [
+        { "fr": 3, "fc": 3, "tr": 4, "tc": 3 },
+        { "fr": 4, "fc": 3, "tr": 5, "tc": 3 },
+        { "fr": 5, "fc": 3, "tr": 6, "tc": 3 }
+      ],
+      "storm": 0.1
     },
     {
       "id": "rain",
       "badge": "3 / 5",
-      "watch_text": "Rain falls after both plans lock.",
-      "try_text": "Tap Confirm.",
+      "watch_text": "See the +2 rain cloud? Water always flows downhill after both plans lock.",
+      "try_text": "Tap Confirm to start the rain and watch your channel work.",
       "focus_tile": { "r": 4, "c": 3 },
-      "camera_yaw": 8.0,
+      "camera_yaw": 10.0,
       "camera_pitch": 50.0,
-      "camera_dist": 15.0,
+      "camera_dist": 18.0,
       "required_cmd": { "kind": "CONFIRM" },
-      "storm": 0.9
+      "flow_arrows": [
+        { "fr": 4, "fc": 3, "tr": 5, "tc": 3 },
+        { "fr": 5, "fc": 3, "tr": 6, "tc": 3 }
+      ],
+      "storm": 0.85
     },
     {
       "id": "harvest",
       "badge": "4 / 5",
-      "watch_text": "1–2 water grows rice. 3+ floods.",
-      "try_text": "Keep just enough water on fields.",
+      "watch_text": "1–2 water grows rice by +1 stage. 0 dries it. 3+ floods it! Stage 3 = Harvest.",
+      "try_text": "You grew rice! Tap Next to inspect stressed bund walls.",
       "focus_tile": { "r": 6, "c": 3 },
-      "camera_yaw": 0.0,
-      "camera_pitch": 47.0,
-      "camera_dist": 14.5,
+      "camera_yaw": 6.0,
+      "camera_pitch": 48.0,
+      "camera_dist": 16.5,
       "required_cmd": { "kind": "AUTO" },
-      "storm": 0.1
+      "flow_arrows": [],
+      "storm": 0.08
     },
     {
       "id": "bund",
       "badge": "5 / 5",
-      "watch_text": "Walls stressed twice collapse.",
-      "try_text": "You are ready to play.",
-      "focus_tile": { "r": 5, "c": 3 },
+      "watch_text": "Notice the glowing cracks? Walls holding 3+ water for 2 turns collapse by −2 height.",
+      "try_text": "Tap any tile anytime to inspect height & water. Tap Next to finish!",
+      "focus_tile": { "r": 4, "c": 2 },
       "camera_yaw": 18.0,
-      "camera_pitch": 48.0,
-      "camera_dist": 16.0,
+      "camera_pitch": 49.0,
+      "camera_dist": 16.5,
       "required_cmd": { "kind": "DONE" },
+      "flow_arrows": [],
       "storm": 0.0
     }
   ],

@@ -198,6 +198,19 @@ func show_rain_forecast(state: GameState, rain_round: RainRound) -> void:
 			drop.material_override = drop_mat
 			group.add_child(drop)
 
+		# High-contrast billboarded drop count badge so rainfall math is always readable.
+		var badge := Label3D.new()
+		badge.text = "+%d" % amt
+		badge.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		badge.no_depth_test = true
+		badge.font_size = 56
+		badge.pixel_size = 0.0085
+		badge.modulate = Color("#F8FCFF")
+		badge.outline_modulate = Color("#163950")
+		badge.outline_size = 14
+		badge.position = Vector3(0.0, 0.92, 0.0)
+		group.add_child(badge)
+
 
 func clear_rain_forecast() -> void:
 	if _forecast_root == null:

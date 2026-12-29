@@ -22,14 +22,19 @@ enum Kind {
 	SETTINGS = 16,
 	BOOK = 17,
 	TOUR = 18,
+	SOUND_ON = 19,
+	SOUND_OFF = 20,
+	HELP = 21,
+	HINT = 22,
+	RESET = 23,
 }
 
 var icon_kind: int = Kind.HOME
 var icon_color: Color = Color("#1E1A17")
-var stroke_w: float = 2.4
+var stroke_w: float = 3.0
 
 
-func setup(p_kind: int, p_color: Color = Color("#1E1A17"), p_size: float = 28.0, p_stroke: float = 2.5) -> void:
+func setup(p_kind: int, p_color: Color = Color("#1E1A17"), p_size: float = 32.0, p_stroke: float = 3.0) -> void:
 	icon_kind = p_kind
 	icon_color = p_color
 	stroke_w = p_stroke
@@ -178,3 +183,42 @@ func _draw() -> void:
 				Vector2(cx - r * 0.24, cy - r * 0.24),
 			])
 			draw_colored_polygon(spts, c)
+		Kind.SOUND_ON:
+			var sp := PackedVector2Array([
+				Vector2(cx - r * 0.72, cy - r * 0.30),
+				Vector2(cx - r * 0.30, cy - r * 0.30),
+				Vector2(cx + r * 0.14, cy - r * 0.72),
+				Vector2(cx + r * 0.14, cy + r * 0.72),
+				Vector2(cx - r * 0.30, cy + r * 0.30),
+				Vector2(cx - r * 0.72, cy + r * 0.30),
+			])
+			draw_colored_polygon(sp, c)
+			draw_arc(Vector2(cx + r * 0.16, cy), r * 0.42, deg_to_rad(-55.0), deg_to_rad(55.0), 10, c, w, true)
+			draw_arc(Vector2(cx + r * 0.16, cy), r * 0.74, deg_to_rad(-55.0), deg_to_rad(55.0), 12, c, w * 0.9, true)
+		Kind.SOUND_OFF:
+			var sp2 := PackedVector2Array([
+				Vector2(cx - r * 0.72, cy - r * 0.30),
+				Vector2(cx - r * 0.30, cy - r * 0.30),
+				Vector2(cx + r * 0.14, cy - r * 0.72),
+				Vector2(cx + r * 0.14, cy + r * 0.72),
+				Vector2(cx - r * 0.30, cy + r * 0.30),
+				Vector2(cx - r * 0.72, cy + r * 0.30),
+			])
+			draw_colored_polygon(sp2, c)
+			draw_line(Vector2(cx + r * 0.34, cy - r * 0.34), Vector2(cx + r * 0.86, cy + r * 0.34), c, w, true)
+			draw_line(Vector2(cx + r * 0.86, cy - r * 0.34), Vector2(cx + r * 0.34, cy + r * 0.34), c, w, true)
+		Kind.HELP:
+			draw_arc(Vector2(cx, cy - r * 0.24), r * 0.40, deg_to_rad(190.0), deg_to_rad(445.0), 14, c, w, true)
+			draw_line(Vector2(cx + r * 0.16, cy + r * 0.12), Vector2(cx, cy + r * 0.28), c, w, true)
+			draw_line(Vector2(cx, cy + r * 0.28), Vector2(cx, cy + r * 0.44), c, w, true)
+			draw_circle(Vector2(cx, cy + r * 0.74), maxf(2.2, w * 0.72), c)
+		Kind.HINT:
+			draw_arc(Vector2(cx, cy - r * 0.16), r * 0.48, deg_to_rad(125.0), deg_to_rad(415.0), 16, c, w, true)
+			draw_line(Vector2(cx - r * 0.26, cy + r * 0.28), Vector2(cx - r * 0.22, cy + r * 0.56), c, w, true)
+			draw_line(Vector2(cx + r * 0.26, cy + r * 0.28), Vector2(cx + r * 0.22, cy + r * 0.56), c, w, true)
+			draw_line(Vector2(cx - r * 0.24, cy + r * 0.60), Vector2(cx + r * 0.24, cy + r * 0.60), c, w, true)
+			draw_line(Vector2(cx - r * 0.16, cy + r * 0.84), Vector2(cx + r * 0.16, cy + r * 0.84), c, w, true)
+		Kind.RESET:
+			draw_arc(Vector2(cx, cy), r * 0.68, deg_to_rad(-110.0), deg_to_rad(205.0), 20, c, w, true)
+			draw_line(Vector2(cx - r * 0.26, cy - r * 0.64), Vector2(cx + r * 0.14, cy - r * 0.86), c, w, true)
+			draw_line(Vector2(cx - r * 0.26, cy - r * 0.64), Vector2(cx + r * 0.08, cy - r * 0.30), c, w, true)

@@ -191,8 +191,8 @@ static func make_glass_button(
 	var icon_node: MinimalIcon = null
 	if icon_kind >= 0:
 		icon_node = MinimalIcon.new()
-		var isz: float = clampf(float(font_sz) * 0.96, 20.0, 34.0)
-		icon_node.setup(icon_kind, ink_col, isz)
+		var isz: float = clampf(float(font_sz) * 1.15, 28.0, 40.0)
+		icon_node.setup(icon_kind, ink_col, isz, 3.0)
 		content.add_child(icon_node)
 
 	var lbl: Label = null

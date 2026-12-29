@@ -3,10 +3,19 @@
   "order": 2,
   "title": "Dig & Flow",
   "rule_tag": "Channels",
-  "subtitle": "Lower the ridge between the pool and your field.",
-  "hint_text": "Tap the ridge beside you, then choose Dig.",
+  "subtitle": "Carve a ridge down so downhill rain reaches your dry field.",
+  "hint_text": "Tap the glowing ridge beside you and Dig it down, then tap Confirm.",
+  "fail_hint": "Raising or ignoring the ridge kept its surface too high for water to spill south into your field. Dig it down by 1 so the +3 rain flows straight down!",
+  "math_callout": "Water flows when (height + water) is 2+ higher than a neighbor.",
+  "round_hints": [
+    "Dig the ridge between the +3 rain cloud and your dry rice field."
+  ],
   "highlight_tiles": [
     { "r": 5, "c": 3 }
+  ],
+  "flow_arrows": [
+    { "fr": 4, "fc": 3, "tr": 5, "tc": 3 },
+    { "fr": 5, "fc": 3, "tr": 6, "tc": 3 }
   ],
   "width": 8,
   "height": 10,
@@ -31,16 +40,16 @@
     [4, 4, 4, 4, 4, 4, 4, 4]
   ],
   "tiles": [
-    "########",
-    "########",
-    "########",
-    "########",
-    "###.###.",
-    "##..##O#",
-    "###1##.#",
-    "########",
-    "########",
-    "########"
+    "#......#",
+    "........",
+    "...#....",
+    "...#....",
+    "........",
+    "......O.",
+    "...1....",
+    "........",
+    "........",
+    "#......#"
   ],
   "initial_water": [],
   "initial_crops": [
