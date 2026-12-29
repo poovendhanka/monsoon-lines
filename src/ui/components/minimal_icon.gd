@@ -27,6 +27,7 @@ enum Kind {
 	HELP = 21,
 	HINT = 22,
 	RESET = 23,
+	LAYERS = 24,
 }
 
 var icon_kind: int = Kind.HOME
@@ -222,3 +223,22 @@ func _draw() -> void:
 			draw_arc(Vector2(cx, cy), r * 0.68, deg_to_rad(-110.0), deg_to_rad(205.0), 20, c, w, true)
 			draw_line(Vector2(cx - r * 0.26, cy - r * 0.64), Vector2(cx + r * 0.14, cy - r * 0.86), c, w, true)
 			draw_line(Vector2(cx - r * 0.26, cy - r * 0.64), Vector2(cx + r * 0.08, cy - r * 0.30), c, w, true)
+		Kind.LAYERS:
+			var top_d := PackedVector2Array([
+				Vector2(cx, cy - r * 0.78),
+				Vector2(cx + r * 0.80, cy - r * 0.26),
+				Vector2(cx, cy + r * 0.24),
+				Vector2(cx - r * 0.80, cy - r * 0.26),
+				Vector2(cx, cy - r * 0.78),
+			])
+			draw_polyline(top_d, c, w, true)
+			draw_polyline(PackedVector2Array([
+				Vector2(cx - r * 0.76, cy + r * 0.16),
+				Vector2(cx, cy + r * 0.60),
+				Vector2(cx + r * 0.76, cy + r * 0.16),
+			]), c, w, true)
+			draw_polyline(PackedVector2Array([
+				Vector2(cx - r * 0.68, cy + r * 0.50),
+				Vector2(cx, cy + r * 0.90),
+				Vector2(cx + r * 0.68, cy + r * 0.50),
+			]), c, w, true)

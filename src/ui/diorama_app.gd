@@ -66,6 +66,17 @@ var _tour_hint_btn: Dictionary = {}
 var _tour_reset_btn: Dictionary = {}
 var _tour_hint_open: bool = false
 var _preview_banner: PanelContainer = null
+var _preview_banner_lbl: Label = null
+var _preview_banner_mat: ShaderMaterial = null
+var _tray_center: CenterContainer = null
+var _layers_btn_dict: Dictionary = {}
+var _undo_lbl: Label = null
+var _undo_hold_active: bool = false
+var _undo_hold_timer: float = 0.0
+var _undo_cleared_on_hold: bool = false
+var _confirm_mat: ShaderMaterial = null
+var _orbit_hint_panel: PanelContainer = null
+var _orbit_hint_timer: float = 0.0
 var _handover_title_lbl: Label = null
 var _handover_btn_dict: Dictionary = {}
 var _handover_veil: ColorRect = null
@@ -176,6 +187,10 @@ func _ready() -> void:
 			_action_bubble.hide_bubble()
 		if _inspector_chip != null:
 			_inspector_chip.hide_chip()
+		if _orbit_hint_panel != null and _orbit_hint_panel.visible:
+			_orbit_hint_panel.visible = false
+			_orbit_hint_timer = 0.0
+			save_manager.set_setting("seen_orbit_hint", true)
 	)
 
 	if not _maps_cache.is_empty():
@@ -361,7 +376,7 @@ func _build_title() -> void:
 	sub_row.add_child(tour_d["button"])
 
 	var ver := Label.new()
-	ver.text = "Offline · v0.3.0"
+	ver.text = "Offline · v0.4.0"
 	ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	ver.add_theme_font_override("font", GlassTheme.ui_font(500, 1))
 	ver.add_theme_font_size_override("font_size", 18)
@@ -846,33 +861,69 @@ func _build_hud() -> void:
 	_hud_panel.add_child(comp_btn)
 	_register_adaptive(comp_d["mat"], null, comp_d["icon"], false)
 
-	# Preview ribbon
-	var pb_d: Dictionary = GlassTheme.make_glass_panel(Color(0.14, 0.36, 0.50, 0.80), GlassTheme.RADIUS_PILL, 24, 12)
+	# Toggleable H/W data overlay button neatly tucked below Compass (off by default!)
+	_layers_btn_dict = GlassTheme.make_glass_button("", MinimalIcon.Kind.LAYERS, GlassTheme.SUN_GLASS_LIGHT, GlassTheme.SUN_INK_PRIMARY, 84, 28, GlassTheme.RADIUS_PILL, 500, 12)
+	var layers_btn: Button = _layers_btn_dict["button"]
+	layers_btn.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	layers_btn.offset_left = -116
+	layers_btn.offset_right = -20
+	layers_btn.offset_top = 252 + _safe_top
+	layers_btn.offset_bottom = 336 + _safe_top
+	layers_btn.pressed.connect(_on_toggle_data_overlay)
+	_hud_panel.add_child(layers_btn)
+	_register_adaptive(_layers_btn_dict["mat"], null, _layers_btn_dict["icon"], false)
+
+	# Preview outcome summary ribbon
+	var pb_d: Dictionary = GlassTheme.make_glass_panel(Color(0.14, 0.36, 0.50, 0.86), GlassTheme.RADIUS_PILL, 26, 12)
 	_preview_banner = pb_d["panel"]
+	_preview_banner_mat = pb_d["mat"]
 	_preview_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	(pb_d["content"] as MarginContainer).mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_preview_banner.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	_preview_banner.offset_left = 100
-	_preview_banner.offset_right = -100
+	_preview_banner.offset_left = 44
+	_preview_banner.offset_right = -128
 	_preview_banner.offset_top = 254 + _safe_top
-	_preview_banner.offset_bottom = 312 + _safe_top
+	_preview_banner.offset_bottom = 318 + _safe_top
 	_preview_banner.visible = false
-	var pb_lbl := Label.new()
-	pb_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pb_lbl.text = "Preview · Tap any tile to edit"
-	pb_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	pb_lbl.add_theme_font_override("font", GlassTheme.ui_font(600, 1))
-	pb_lbl.add_theme_font_size_override("font_size", 22)
-	pb_lbl.add_theme_color_override("font_color", Color("#F4FAFD"))
-	(pb_d["content"] as MarginContainer).add_child(pb_lbl)
+	_preview_banner_lbl = Label.new()
+	_preview_banner_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_preview_banner_lbl.text = "Preview · Tap any tile to edit"
+	_preview_banner_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_preview_banner_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_preview_banner_lbl.add_theme_font_override("font", GlassTheme.ui_font(600, 1))
+	_preview_banner_lbl.add_theme_font_size_override("font_size", 21)
+	_preview_banner_lbl.add_theme_color_override("font_color", Color("#F4FAFD"))
+	(pb_d["content"] as MarginContainer).add_child(_preview_banner_lbl)
 	_hud_panel.add_child(_preview_banner)
+
+	# One-time quiet camera orbit/pinch hint pill
+	var oh_d: Dictionary = GlassTheme.make_glass_panel(Color(0.14, 0.16, 0.22, 0.72), GlassTheme.RADIUS_PILL, 24, 10)
+	_orbit_hint_panel = oh_d["panel"]
+	_orbit_hint_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	(oh_d["content"] as MarginContainer).mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_orbit_hint_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_orbit_hint_panel.offset_left = -215
+	_orbit_hint_panel.offset_right = 215
+	_orbit_hint_panel.offset_top = -316 - _safe_bottom
+	_orbit_hint_panel.offset_bottom = -258 - _safe_bottom
+	_orbit_hint_panel.visible = false
+	var oh_lbl := Label.new()
+	oh_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	oh_lbl.text = "Drag to orbit · Pinch to zoom"
+	oh_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	oh_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	oh_lbl.add_theme_font_override("font", GlassTheme.ui_font(500))
+	oh_lbl.add_theme_font_size_override("font_size", 20)
+	oh_lbl.add_theme_color_override("font_color", Color("#F8FAFC"))
+	(oh_d["content"] as MarginContainer).add_child(oh_lbl)
+	_hud_panel.add_child(_orbit_hint_panel)
 
 	# Rich Interactive Tutorial / Live Tour banner
 	var tb_d: Dictionary = GlassTheme.make_glass_panel(Color(1.0, 0.99, 0.95, 0.90), GlassTheme.RADIUS_CARD, 20, 16)
 	_tour_banner = tb_d["panel"]
 	_tour_banner.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	_tour_banner.offset_left = 20
-	_tour_banner.offset_right = -20
+	_tour_banner.offset_right = -128
 	_tour_banner.offset_top = 254 + _safe_top
 	_tour_banner.offset_bottom = 456 + _safe_top
 	_tour_banner.visible = false
@@ -976,11 +1027,11 @@ func _build_hud() -> void:
 	bottom_wrap.add_theme_constant_override("separation", 12)
 	_hud_panel.add_child(bottom_wrap)
 
-	var tray_center := CenterContainer.new()
-	tray_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bottom_wrap.add_child(tray_center)
+	_tray_center = CenterContainer.new()
+	_tray_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bottom_wrap.add_child(_tray_center)
 	var tray_d: Dictionary = GlassTheme.make_glass_panel(GlassTheme.SUN_GLASS_LIGHT, GlassTheme.RADIUS_PILL, 26, 12)
-	tray_center.add_child(tray_d["panel"])
+	_tray_center.add_child(tray_d["panel"])
 	var tray_h := HBoxContainer.new()
 	tray_h.alignment = BoxContainer.ALIGNMENT_CENTER
 	tray_h.add_theme_constant_override("separation", 12)
@@ -1007,6 +1058,7 @@ func _build_hud() -> void:
 	var ed_ic := MinimalIcon.new()
 	ed_ic.setup(MinimalIcon.Kind.DIG, GlassTheme.SUN_INK_SECONDARY, 26.0, 3.0)
 	tray_h.add_child(ed_ic)
+	_register_adaptive(tray_d["mat"], null, ed_ic, false)
 
 	_shovel_pips.clear()
 	for _si: int in range(3):
@@ -1023,8 +1075,22 @@ func _build_hud() -> void:
 
 	var undo_d: Dictionary = GlassTheme.make_glass_button("Undo", MinimalIcon.Kind.UNDO, GlassTheme.SUN_GLASS_LIGHT, GlassTheme.SUN_INK_PRIMARY, 116, 26, GlassTheme.RADIUS_PILL, 600)
 	_undo_btn = undo_d["button"]
+	_undo_lbl = undo_d["label"]
 	_undo_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_undo_btn.pressed.connect(_on_undo)
+	_undo_btn.button_down.connect(func() -> void:
+		_undo_hold_active = true
+		_undo_hold_timer = 0.0
+		_undo_cleared_on_hold = false
+	)
+	_undo_btn.button_up.connect(func() -> void:
+		_undo_hold_active = false
+	)
+	_undo_btn.pressed.connect(func() -> void:
+		if _undo_cleared_on_hold:
+			_undo_cleared_on_hold = false
+			return
+		_on_undo()
+	)
 	_bottom_plan_row.add_child(_undo_btn)
 	_register_adaptive(undo_d["mat"], undo_d["label"], undo_d["icon"], false)
 
@@ -1035,6 +1101,7 @@ func _build_hud() -> void:
 
 	var go_d: Dictionary = GlassTheme.make_glass_button("Confirm", MinimalIcon.Kind.CHECK, GlassTheme.ACCENT_P1, Color("#FFFFFF"), 116, 27, GlassTheme.RADIUS_PILL, 600)
 	_confirm_btn = go_d["button"]
+	_confirm_mat = go_d["mat"]
 	_confirm_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_confirm_btn.pressed.connect(_on_confirm)
 	_nudge_lbl = go_d["label"]
@@ -1509,11 +1576,11 @@ func _build_digest_strip() -> void:
 func _build_toast() -> void:
 	var td: Dictionary = GlassTheme.make_glass_panel(Color(0.12, 0.14, 0.18, 0.86), GlassTheme.RADIUS_PILL, 28, 12)
 	_toast_panel = td["panel"]
-	_toast_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	_toast_panel.offset_left = -260
-	_toast_panel.offset_right = 260
-	_toast_panel.offset_top = -190
-	_toast_panel.offset_bottom = -120
+	_toast_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_toast_panel.offset_left = -220
+	_toast_panel.offset_right = 220
+	_toast_panel.offset_top = -396 - _safe_bottom
+	_toast_panel.offset_bottom = -332 - _safe_bottom
 	_toast_panel.visible = false
 	_toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	(td["content"] as MarginContainer).mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1643,6 +1710,12 @@ func _show_title() -> void:
 	diorama.path_overlay.clear_all()
 	diorama.water_layer.clear_rain_forecast()
 	diorama.hide_preview_ghost()
+	diorama.hide_active_farmer_beacon()
+	diorama.set_data_overlay_visible(false)
+	_update_layers_btn_visual(false)
+	if _orbit_hint_panel != null:
+		_orbit_hint_panel.visible = false
+		_orbit_hint_timer = 0.0
 	diorama.diorama_camera.reset_gestures()
 	diorama.diorama_camera.auto_turntable = true
 	diorama.diorama_camera.input_enabled = false
@@ -1779,11 +1852,15 @@ func _enter_gameplay() -> void:
 		_digest_panel.visible = false
 	_bottom_plan_row.visible = true
 	_bottom_play_row.visible = false
+	if _tray_center != null:
+		_tray_center.visible = true
 	_action_bubble.hide_bubble()
 	if _inspector_chip != null:
 		_inspector_chip.hide_chip()
 	diorama.hide_preview_ghost()
 	diorama.water_layer.clear_rain_forecast()
+	diorama.set_data_overlay_visible(false)
+	_update_layers_btn_visual(false)
 	diorama.diorama_camera.reset_gestures()
 	diorama.diorama_camera.auto_turntable = false
 	diorama.diorama_camera.input_enabled = true
@@ -1791,8 +1868,32 @@ func _enter_gameplay() -> void:
 	diorama.load_state(controller.state, true)
 	diorama.set_storm_intensity(0.0, true)
 	_show_screen(_hud_panel)
+	if _orbit_hint_panel != null:
+		var show_hint: bool = (controller.mode != PlanController.MODE_TUTORIAL) and (not bool(save_manager.get_setting("seen_orbit_hint", false)))
+		_orbit_hint_panel.visible = show_hint
+		_orbit_hint_timer = 4.5 if show_hint else 0.0
 	_refresh_hud()
 	_refresh_overlays()
+
+
+func _on_toggle_data_overlay() -> void:
+	if director.is_playing() or controller.handover_active:
+		return
+	_tap_sfx()
+	var nxt: bool = not diorama.is_data_overlay_visible()
+	diorama.set_data_overlay_visible(nxt, controller.state)
+	_update_layers_btn_visual(nxt)
+	_show_toast("Height & water shown" if nxt else "Overlay hidden")
+
+
+func _update_layers_btn_visual(is_on: bool) -> void:
+	if _layers_btn_dict.is_empty():
+		return
+	var mat: ShaderMaterial = _layers_btn_dict["mat"]
+	var ic: MinimalIcon = _layers_btn_dict["icon"]
+	mat.set_shader_parameter("glass_color", GlassTheme.ACCENT_WATER if is_on else GlassTheme.SUN_GLASS_LIGHT)
+	mat.set_shader_parameter("glow_boost", 0.55 if is_on else 0.0)
+	ic.set_color(Color("#FFFFFF") if is_on else GlassTheme.SUN_INK_PRIMARY)
 
 
 func _on_continue_match() -> void:
@@ -1837,9 +1938,14 @@ func _refresh_hud() -> void:
 		_shovel_pips[i].visible = (i < int(snap["max_acts"]))
 		_shovel_pips[i].add_theme_stylebox_override("panel", _make_pip_style(ed_col if i < a_left else Color(0.55, 0.50, 0.44, 0.28), 6))
 
+	var draft_n: int = controller.draft_plan.size()
 	if _undo_btn != null:
-		var can_undo: bool = (not controller.draft_plan.is_empty()) or controller.preview_active
+		var can_undo: bool = (draft_n > 0) or controller.preview_active
 		_undo_btn.modulate.a = 1.0 if can_undo else 0.45
+	if _undo_lbl != null:
+		_undo_lbl.text = "Undo · %d" % draft_n if draft_n > 0 else "Undo"
+	if _confirm_mat != null:
+		_confirm_mat.set_shader_parameter("glow_boost", 0.55 if (a_left == 0 and draft_n > 0) else 0.0)
 
 	for ci: int in range(_cloud_btns.size()):
 		var cd: Dictionary = _cloud_btns[ci]
@@ -1851,6 +1957,7 @@ func _refresh_hud() -> void:
 			(cd["label"] as Label).text = "R%d · %d" % [s.round_index + ci, tot]
 			cb.visible = true
 			var active_c: bool = (_active_cloud_idx == ci)
+			cb.modulate.a = 1.0 if (active_c or tot > 0) else 0.50
 			(cd["mat"] as ShaderMaterial).set_shader_parameter("glow_boost", 0.65 if active_c else 0.0)
 			(cd["mat"] as ShaderMaterial).set_shader_parameter("glass_color", Color(0.24, 0.58, 0.78, 0.85) if active_c else GlassTheme.SUN_GLASS_LIGHT)
 			(cd["label"] as Label).add_theme_color_override("font_color", Color("#FFFFFF") if active_c else GlassTheme.SUN_INK_PRIMARY)
@@ -1876,18 +1983,24 @@ func _refresh_overlays() -> void:
 					if controller.state.is_in_bounds(hr, hc):
 						tut_hl.append(controller.state.get_idx(hr, hc))
 
+	var start_pos: int = controller.state.get_farmer_pos(controller.current_player)
 	diorama.path_overlay.show_planning_overlays(
 		controller.state,
 		ov["reachable"],
 		ov["adjacent_soil"],
 		controller.draft_plan,
 		_selected_tile,
-		tut_hl
+		tut_hl,
+		start_pos
 	)
 	var snap: Dictionary = ov["snap"]
-	var p1_pos: int = int(snap["pos"]) if controller.current_player == SimTypes.PlayerId.P1 else controller.state.get_farmer_pos(SimTypes.PlayerId.P1)
-	var p2_pos: int = int(snap["pos"]) if controller.current_player == SimTypes.PlayerId.P2 else controller.state.get_farmer_pos(SimTypes.PlayerId.P2)
+	var cur_pos: int = int(snap["pos"])
+	var p1_pos: int = cur_pos if controller.current_player == SimTypes.PlayerId.P1 else controller.state.get_farmer_pos(SimTypes.PlayerId.P1)
+	var p2_pos: int = cur_pos if controller.current_player == SimTypes.PlayerId.P2 else controller.state.get_farmer_pos(SimTypes.PlayerId.P2)
 	diorama.sync_farmers_to_positions(controller.state, p1_pos, p2_pos, 0.22)
+	diorama.set_active_farmer_beacon(controller.state, controller.current_player, cur_pos)
+	if diorama.is_data_overlay_visible():
+		diorama.refresh_data_overlay(controller.state)
 
 
 func _incoming_rain_for_tile(tile_idx: int) -> int:
@@ -2050,6 +2163,46 @@ func _on_undo() -> void:
 		_show_toast("Nothing to undo")
 
 
+func _clear_all_draft() -> void:
+	if controller.draft_plan.is_empty():
+		return
+	controller.draft_plan.clear()
+	_action_bubble.hide_bubble()
+	_selected_tile = -1
+	_tap_sfx()
+	_show_toast("Turn cleared")
+	_refresh_hud()
+	_refresh_overlays()
+
+
+func _format_preview_summary(pr: RoundResult) -> Dictionary:
+	var harv: int = 0
+	var grow: int = 0
+	var flood: int = 0
+	var erode: int = 0
+	var dry: int = 0
+	var own_flood: bool = false
+	for ev: SimEvent in pr.events:
+		match ev.kind:
+			SimTypes.EventKind.FIELD_HARVEST: harv += 1
+			SimTypes.EventKind.FIELD_GROW: grow += 1
+			SimTypes.EventKind.FIELD_FLOOD:
+				flood += 1
+				if ev.player == controller.current_player:
+					own_flood = true
+			SimTypes.EventKind.EROSION: erode += 1
+			SimTypes.EventKind.FIELD_DRY: dry += 1
+	var parts: Array[String] = []
+	if harv > 0: parts.append("+%d Harvest" % harv)
+	if grow > 0: parts.append("%d Grow" % grow)
+	if flood > 0: parts.append("%d Flood" % flood)
+	if erode > 0: parts.append("%d Erode" % erode)
+	if dry > 0: parts.append("%d Dry" % dry)
+	var msg: String = "Preview · " + (" · ".join(parts) if not parts.is_empty() else "No crop changes")
+	var col: Color = Color(0.72, 0.24, 0.20, 0.88) if own_flood else Color(0.14, 0.36, 0.50, 0.88)
+	return {"text": msg, "color": col}
+
+
 func _on_toggle_preview() -> void:
 	if director.is_playing() or controller.handover_active or _is_ai_thinking():
 		return
@@ -2067,12 +2220,20 @@ func _on_toggle_preview() -> void:
 		if pr != null:
 			_action_bubble.hide_bubble()
 			_inspector_chip.hide_chip()
+			var summary: Dictionary = _format_preview_summary(pr)
+			if _preview_banner_lbl != null:
+				_preview_banner_lbl.text = str(summary["text"])
+			if _preview_banner_mat != null:
+				_preview_banner_mat.set_shader_parameter("glass_color", summary["color"] as Color)
 			_preview_banner.visible = true
 			_update_preview_button_visual(true)
 			diorama.path_overlay.clear_all()
 			diorama.sync_state(pr.state, false)
+			diorama.path_overlay.show_preview_outcomes(pr)
 			var dest_pos: int = pr.state.get_farmer_pos(controller.current_player)
 			diorama.show_preview_ghost(pr.state, controller.current_player, dest_pos)
+			if diorama.is_data_overlay_visible():
+				diorama.refresh_data_overlay(pr.state)
 			_refresh_hud()
 
 
@@ -2119,6 +2280,8 @@ func _on_confirm() -> void:
 			_ai_pending_p1 = out["p1_plan"]
 			_bottom_plan_row.visible = false
 			_bottom_play_row.visible = true
+			if _tray_center != null:
+				_tray_center.visible = false
 			_event_chip_lbl.text = "Opponent planning"
 			_start_ai_task()
 		"resolve":
@@ -2175,6 +2338,8 @@ func _run_resolution(p1_plan: Array, p2_plan: Array) -> void:
 	_last_round_res = res
 	_bottom_plan_row.visible = false
 	_bottom_play_row.visible = true
+	if _tray_center != null:
+		_tray_center.visible = false
 	_preview_banner.visible = false
 	if _tour_banner != null and tut_director.is_waiting_playback():
 		_tour_banner.visible = false
@@ -2222,6 +2387,8 @@ func _build_round_digest(res: RoundResult) -> String:
 func _on_playback_finished(res: RoundResult) -> void:
 	_bottom_play_row.visible = false
 	_bottom_plan_row.visible = true
+	if _tray_center != null:
+		_tray_center.visible = true
 	var nxt: String = controller.after_playback(res)
 	_persist_active_match()
 
@@ -2405,6 +2572,17 @@ func _process(delta: float) -> void:
 		_digest_timer -= delta
 		if _digest_timer <= 0.0:
 			_digest_panel.visible = false
+	if _orbit_hint_timer > 0.0:
+		_orbit_hint_timer -= delta
+		if _orbit_hint_timer <= 0.0:
+			if _orbit_hint_panel != null:
+				_orbit_hint_panel.visible = false
+			save_manager.set_setting("seen_orbit_hint", true)
+	if _undo_hold_active and not _undo_cleared_on_hold:
+		_undo_hold_timer += delta
+		if _undo_hold_timer >= 0.55 and not controller.draft_plan.is_empty():
+			_undo_cleared_on_hold = true
+			_clear_all_draft()
 
 	if _ai_task_id >= 0:
 		_ai_mutex.lock()

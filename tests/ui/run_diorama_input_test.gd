@@ -374,6 +374,56 @@ func _run_all() -> void:
 	_check(_app._confirm_btn.size.y >= 112.0, "Confirm button height >= 112px (got %.1f)" % _app._confirm_btn.size.y)
 	_record("test_back_button_and_tap_sizes", fb)
 
+	# 19. Adaptive camera framing scales wider for tall 9:20 Android phones than 9:16.
+	fb = _failed
+	var d_16: float = _app.diorama.diorama_camera.compute_home_dist_for_viewport(Vector2(1080, 1920))
+	var d_20: float = _app.diorama.diorama_camera.compute_home_dist_for_viewport(Vector2(1080, 2400))
+	_check(d_20 > d_16 + 3.0, "9:20 camera pulls back farther than 9:16 (%.1f > %.1f)" % [d_20, d_16])
+	_record("test_adaptive_9x20_camera_dist", fb)
+
+	# 20. Undo displays queued count and _clear_all_draft clears cleanly.
+	fb = _failed
+	_app.controller.start_solo_ai(md2, _app.balance, "easy", "res://data/maps/twin_terraces.json", 42)
+	_app._enter_gameplay()
+	await _wait_frames(3)
+	var adj2: int = _find_adjacent_soil(_app.controller.state, SimTypes.PlayerId.P1, true)
+	_app._on_bubble_dig(adj2)
+	await _wait_frames(2)
+	_check(_app._undo_lbl.text.contains("1"), "Undo shows queued count (got '%s')" % _app._undo_lbl.text)
+	_app._clear_all_draft()
+	await _wait_frames(2)
+	_check(_app.controller.draft_plan.is_empty() and _app._undo_lbl.text == "Undo", "Clear-all reset draft_plan and Undo label")
+	_record("test_undo_count_and_clear_all", fb)
+
+	# 21. Preview banner shows dynamic outcome summary + clears on exit.
+	fb = _failed
+	_app._on_toggle_preview()
+	await _wait_frames(2)
+	_check(_app._preview_banner_lbl.text.begins_with("Preview · "), "Preview banner shows live summary (got '%s')" % _app._preview_banner_lbl.text)
+	_app._on_toggle_preview()
+	await _wait_frames(2)
+	_check(not _app._preview_banner.visible, "Preview banner hidden after exit")
+	_record("test_preview_outcome_summary", fb)
+
+	# 22. H/W data overlay toggles cleanly and dot tray hides during playback.
+	fb = _failed
+	_app._on_toggle_data_overlay()
+	await _wait_frames(2)
+	_check(_app.diorama.is_data_overlay_visible(), "H/W data overlay turned ON")
+	_app._on_toggle_data_overlay()
+	await _wait_frames(2)
+	_check(not _app.diorama.is_data_overlay_visible(), "H/W data overlay turned OFF")
+	_app._nudge_active = true
+	_app._on_confirm()
+	await _wait_frames(1)
+	_check(not _app._tray_center.visible, "Step/edit dot tray hidden while AI thinks / playback runs")
+	_app._show_title()
+	await _wait_frames(4)
+	if _app._ai_task_id >= 0:
+		WorkerThreadPool.wait_for_task_completion(_app._ai_task_id)
+		_app._ai_task_id = -1
+	_record("test_hw_overlay_and_tray_hide", fb)
+
 	print("------------------------------------------------------------")
 	print("INPUT TESTS: %d total | %d passed | %d failed | %d assertions" % [_passed + _failed, _passed, _failed, _assertions])
 	quit(1 if _failed > 0 else 0)

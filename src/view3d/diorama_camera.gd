@@ -20,7 +20,7 @@ const HOME_DIST: float = 28.4
 const MIN_PITCH_DEG: float = 34.0
 const MAX_PITCH_DEG: float = 68.0
 const MIN_DIST: float = 8.0
-const MAX_DIST: float = 36.0
+const MAX_DIST: float = 38.0
 const DRAG_THRESHOLD_PX: float = 32.0
 const PINCH_COOLDOWN_SEC: float = 0.18
 
@@ -57,7 +57,38 @@ func _ready() -> void:
 	camera.near = 0.5
 	camera.far = 90.0
 	add_child(camera)
+	var vp: Viewport = get_viewport()
+	if vp != null:
+		vp.size_changed.connect(_on_viewport_size_changed)
 	_apply_transform()
+
+
+func compute_home_dist_for_viewport(vp_size: Vector2) -> float:
+	if vp_size.x <= 1.0 or vp_size.y <= 1.0:
+		return HOME_DIST
+	var aspect: float = vp_size.x / vp_size.y
+	# Baseline tuned for 9:16 (0.5625) = 28.4. Narrower tall phones pull back proportionally
+	# so horizontal FOV still frames all 4 brass plinth corners & palms cleanly.
+	if aspect < 0.5625:
+		var scale_f: float = 0.5625 / maxf(aspect, 0.36)
+		return clampf(HOME_DIST * scale_f, HOME_DIST, MAX_DIST)
+	return HOME_DIST
+
+
+func get_adaptive_home_dist() -> float:
+	var vp: Viewport = get_viewport()
+	if vp == null:
+		return HOME_DIST
+	return compute_home_dist_for_viewport(vp.get_visible_rect().size)
+
+
+func _on_viewport_size_changed() -> void:
+	if _gesture == GestureState.IDLE and _focus_restore_timer <= 0.0:
+		var adaptive: float = get_adaptive_home_dist()
+		if absf(_target_dist - HOME_DIST) < 4.5 or _target_dist < adaptive * 0.9:
+			_target_dist = adaptive
+			_cur_dist = adaptive
+			_apply_transform()
 
 
 func set_game_state(s: GameState) -> void:
@@ -80,7 +111,7 @@ func reset_to_home(instant: bool = false) -> void:
 	target_focus = Vector3(0.0, 0.45, 0.0)
 	_target_yaw_deg = HOME_YAW_DEG
 	_target_pitch_deg = HOME_PITCH_DEG
-	_target_dist = HOME_DIST
+	_target_dist = get_adaptive_home_dist()
 	_focus_restore_timer = 0.0
 	if instant:
 		_cur_focus = target_focus
@@ -140,7 +171,7 @@ func _process(delta: float) -> void:
 		_focus_restore_timer -= delta
 		if _focus_restore_timer <= 0.0:
 			target_focus = Vector3(0.0, 0.45, 0.0)
-			_target_dist = HOME_DIST
+			_target_dist = get_adaptive_home_dist()
 
 	var k: float = 1.0 - exp(-9.5 * delta)
 	_cur_focus = _cur_focus.lerp(target_focus, k)

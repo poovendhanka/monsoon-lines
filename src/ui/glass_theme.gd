@@ -121,10 +121,18 @@ static func attach_glass_bg(host: Control, glass_col: Color, radius: float = RAD
 	bg.material = mat
 	host.add_child(bg)
 	host.move_child(bg, 0)
-	host.resized.connect(func() -> void:
-		if is_instance_valid(bg):
-			mat.set_shader_parameter("rect_size", host.size.max(Vector2(16.0, 16.0)))
-	)
+	var sync_size := func() -> void:
+		if not is_instance_valid(bg) or not is_instance_valid(host):
+			return
+		var sz: Vector2 = bg.size
+		if sz.x < 4.0 or sz.y < 4.0:
+			sz = host.size
+		if sz.x >= 4.0 and sz.y >= 4.0:
+			mat.set_shader_parameter("rect_size", sz)
+	host.resized.connect(sync_size)
+	bg.resized.connect(sync_size)
+	host.visibility_changed.connect(sync_size)
+	sync_size.call_deferred()
 	return mat
 
 

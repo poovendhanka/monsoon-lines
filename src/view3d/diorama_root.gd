@@ -27,6 +27,11 @@ var _storm_cur: float = 0.0
 var _storm_target: float = 0.0
 var _last_state: GameState = null
 var storm_changed_cb: Callable = Callable()
+var _active_ring: MeshInstance3D = null
+var _active_ring_mat: StandardMaterial3D = null
+var _data_overlay_root: Node3D = null
+var _data_overlay_on: bool = false
+var _beacon_time: float = 0.0
 
 
 func _ready() -> void:
@@ -52,6 +57,28 @@ func _ready() -> void:
 	path_overlay = PathOverlay3D.new()
 	path_overlay.name = "PathOverlay3D"
 	add_child(path_overlay)
+
+	_active_ring = MeshInstance3D.new()
+	var tor := TorusMesh.new()
+	tor.inner_radius = 0.36
+	tor.outer_radius = 0.45
+	tor.rings = 24
+	tor.ring_segments = 6
+	_active_ring.mesh = tor
+	_active_ring_mat = StandardMaterial3D.new()
+	_active_ring_mat.albedo_color = Color(0.84, 0.38, 0.22, 0.85)
+	_active_ring_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_active_ring_mat.emission_enabled = true
+	_active_ring_mat.emission = Color("#E87448")
+	_active_ring_mat.emission_energy_multiplier = 0.72
+	_active_ring.material_override = _active_ring_mat
+	_active_ring.visible = false
+	add_child(_active_ring)
+
+	_data_overlay_root = Node3D.new()
+	_data_overlay_root.name = "DataOverlayRoot"
+	_data_overlay_root.visible = false
+	add_child(_data_overlay_root)
 
 	farmer_p1 = FarmerAvatar3D.new()
 	farmer_p1.name = "FarmerP1"
@@ -304,6 +331,77 @@ func _process(delta: float) -> void:
 		var k: float = 1.0 - exp(-2.4 * delta)
 		_storm_cur = lerpf(_storm_cur, _storm_target, k)
 		_apply_lighting(_storm_cur)
+	_beacon_time += delta
+	if _active_ring != null and _active_ring.visible:
+		var s: float = 1.0 + sin(_beacon_time * 3.8) * 0.09
+		_active_ring.scale = Vector3(s, 1.0, s)
+
+
+func set_active_farmer_beacon(state: GameState, player: int, tile_idx: int) -> void:
+	if _active_ring == null or state == null or tile_idx < 0 or tile_idx >= state.get_size():
+		hide_active_farmer_beacon()
+		return
+	var is_p1: bool = (player == SimTypes.PlayerId.P1)
+	var col: Color = Color("#D96234") if is_p1 else Color("#5C4FA0")
+	_active_ring_mat.albedo_color = Color(col.r, col.g, col.b, 0.85)
+	_active_ring_mat.emission = col
+	_active_ring.position = DioramaMetrics.tile_center_pos(tile_idx, state) + Vector3(0.0, 0.065, 0.0)
+	_active_ring.visible = true
+
+
+func hide_active_farmer_beacon() -> void:
+	if _active_ring != null:
+		_active_ring.visible = false
+
+
+func is_data_overlay_visible() -> bool:
+	return _data_overlay_on
+
+
+func set_data_overlay_visible(on: bool, state: GameState = null) -> void:
+	_data_overlay_on = on
+	if _data_overlay_root == null:
+		return
+	_data_overlay_root.visible = on
+	if on:
+		refresh_data_overlay(state if state != null else _last_state)
+
+
+func refresh_data_overlay(state: GameState) -> void:
+	if _data_overlay_root == null:
+		return
+	for ch: Node in _data_overlay_root.get_children():
+		ch.queue_free()
+	if not _data_overlay_on or state == null:
+		return
+	for i: int in range(state.get_size()):
+		var tt: int = int(state.tile_type[i])
+		if tt == SimTypes.TileType.ROCK:
+			continue
+		var h_val: int = int(state.tile_height[i])
+		var w_val: int = int(state.water[i])
+		var lbl := Label3D.new()
+		if w_val > 0:
+			lbl.text = "%d · W%d" % [h_val, w_val]
+			lbl.modulate = Color("#E6F7FF")
+			lbl.outline_modulate = Color("#123952")
+		elif tt == SimTypes.TileType.FIELD:
+			lbl.text = "%d · C%d" % [h_val, int(state.crop_stage[i])]
+			lbl.modulate = Color("#FFF7D6")
+			lbl.outline_modulate = Color("#4B3314")
+		else:
+			lbl.text = "%d" % h_val
+			lbl.modulate = Color("#FFFBF2")
+			lbl.outline_modulate = Color("#3F2B1D")
+		lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		lbl.no_depth_test = true
+		lbl.font_size = 42
+		lbl.pixel_size = 0.0072
+		lbl.outline_size = 12
+		var base_pos: Vector3 = DioramaMetrics.tile_center_pos(i, state)
+		var wy: float = DioramaMetrics.water_surface_y(h_val, w_val) if w_val > 0 else base_pos.y
+		lbl.position = Vector3(base_pos.x, wy + 0.16, base_pos.z)
+		_data_overlay_root.add_child(lbl)
 
 
 func get_farmer(player: int) -> FarmerAvatar3D:
